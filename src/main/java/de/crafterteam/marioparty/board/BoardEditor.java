@@ -51,6 +51,7 @@ public final class BoardEditor {
     }
 
     public static final String HELP = "<acc><b>Brett-Editor</b>"
+            + "\n <txt>/mp board world <Ordner> <dim>– Map laden und hinteleportieren"
             + "\n <txt>/mp board create <id> [Name] <dim>– neues Brett in dieser Welt"
             + "\n <txt>/mp board edit <id> <dim>· <txt>/mp board list <dim>· <txt>/mp board tp <id> <dim>· <txt>/mp board delete <id>"
             + "\n <txt>/mp board scan [Radius] <dim>– Felder automatisch erkennen (Markierungsblöcke unter dem Boden)"
@@ -120,6 +121,23 @@ public final class BoardEditor {
             case "delete" -> {
                 if (args.length < 3) return;
                 Msg.send(p, plugin.boards().delete(args[2]) ? "<ok>Brett gelöscht." : "<bad>Brett nicht gefunden.");
+            }
+            case "world" -> {
+                if (args.length < 3) {
+                    Msg.send(p, "<bad>/mp board world <Ordnername> <dim>– Map-Ordner im Server-Verzeichnis laden");
+                    return;
+                }
+                String name = args[2];
+                if (!org.bukkit.Bukkit.getWorldContainer().toPath().resolve(name).resolve("level.dat").toFile().isFile()) {
+                    Msg.send(p, "<bad>Kein Welt-Ordner \"" + Msg.esc(name) + "\" mit level.dat gefunden.");
+                    return;
+                }
+                World w = org.bukkit.Bukkit.getWorld(name);
+                if (w == null) {
+                    Msg.send(p, "<mut>Lade Welt " + Msg.esc(name) + " … <dim>(alte Maps werden beim ersten Laden konvertiert)");
+                    w = new org.bukkit.WorldCreator(name).createWorld();
+                }
+                if (w != null) p.teleport(w.getSpawnLocation());
             }
             case "help" -> Msg.send(p, HELP);
             default -> {

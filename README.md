@@ -31,6 +31,22 @@ Eigene Menü-Texturen, Icons, 3D-Hüte und Sounds über das mitgelieferte Resour
 | Geisterschloss | 30 + 4 | Tote Bäume, Grabsteine, Seelenlaternen |
 | CrafterTeam-Stadt | 28 + 4 | Häuser, Laternen, Drachenstatuen |
 
+## Selbst laufen
+Wie bei Cytooxien: Nach dem Wurf läufst du **selbst** über das Brett. Felder sind runde Plattformen mit Rand, die Wege dazwischen sind begrenzt.
+Jedes betretene Feld zählt runter, an Abzweigungen läufst du einfach den Weg, den du willst – rückwärts geht nicht.
+Wer zu lange stehen bleibt, wird automatisch weitergezogen (`walk-idle-seconds`). Mit `walk-mode: auto` wird wie früher Feld für Feld gezogen.
+
+## Eigene Maps & Brett-Editor
+Jede Map kann ein Brett werden – die Felder werden automatisch erkannt oder von Hand gesetzt:
+1. Map-Ordner in das Server-Verzeichnis kopieren (Datapacks der Map entfernen!), dann `/mp board world <Ordner>`.
+2. `/mp board create <id> <Name>` und `/mp board scan [Radius]` – erkennt Felder an Markierungsblöcken 1–3 Blöcke unter dem Boden
+   (Standard wie bei Voxel-Party-Maps: hellblauer Beton = blau, roter = rot, hellgrüner = Ereignis, oranger = Duell …, einstellbar unter `board-scan.markers`).
+3. Aufs Startfeld stellen, zum nächsten Feld schauen: `/mp board orient` – legt die Laufrichtung fest, Abkürzungen werden erkannt.
+4. Korrigieren mit `field`, `type`, `remove`, `link`, `unlink`, `start` – jedes Feld zeigt im Editor Nummer, Typ und Nachfolger.
+5. `/mp board save` – das Brett erscheint in der Abstimmung (`plugins/MarioParty/boards/<id>.yml`).
+
+Eigene Maps gibt es nur einmal: Läuft ein Spiel darauf, ist sie für parallele Spiele gesperrt.
+
 ## Felder
 | Feld | Wirkung |
 |---|---|
