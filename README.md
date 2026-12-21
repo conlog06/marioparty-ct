@@ -74,6 +74,12 @@ Einzelne Minigames lassen sich mit `disabled-minigames` in der Config abschalten
 | `/mp setlobby` · `/mp resetlobby` · `/mp reload` | `marioparty.admin` |
 | Countdown auf 10 s beim Beitreten | `marioparty.vipstart` |
 
+## Ränge, Tab-Liste & Chat
+- **Ränge** wie im ganzen Netzwerk: LuckPerms (Prefix, Suffix, Gewichtung, Meta `name-color`), sonst die `ranks.json` des LobbySystems bzw. dessen Standard-Ränge (Owner … Spieler, Rechte `lobbysystem.rank.*`). Einstellbar mit `ranks.source`.
+- **Tab-Liste:** Figurfarbe ■ + Rang-Prefix + Name in Rangfarbe + Clantag (BungeeSystem). Im Spiel dahinter ★ Sterne und ● Münzen, sortiert nach Platzierung; Zuschauer grau ganz unten. Im Wartebereich nach Rang sortiert.
+- **Header/Footer** für Wartebereich, Spiel und Zuschauer mit Platzhaltern wie `{round}`, `{board}`, `{turn}`, `{place}`, `{stars}`, `{coins}`, `{rank}`, `{ping}` – anpassbar unter `tablist.*`.
+- **Nametags** mit Rang-Prefix, im Spiel in Figurfarbe. **Chat** mit Figurfarbe, Rang-Prefix, Rangfarbe und Clantag (`chat.format`).
+
 ## Netzwerk
 - **LobbySystem** (gleicher Server, Modus `game`): Status WAITING/INGAME für Navigator & NPC, Coins/XP, Stats (`game: marioparty`).
   Ohne LobbySystem landen Coins und Stats lokal in `stats.yml`.

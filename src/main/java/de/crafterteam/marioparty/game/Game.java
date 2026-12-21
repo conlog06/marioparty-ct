@@ -227,6 +227,7 @@ public final class Game {
         if (p.hasPermission("marioparty.vipstart") && state == GameState.COUNTDOWN && countdown > 10) countdown = 10;
         Msg.title(p, Msg.LOGO, "<mut>Würfeln · Sterne sammeln · Minigames", 50);
         hud.sidebarAll();
+        plugin.tab().update(p);
     }
 
     private void spectate(Player p) {

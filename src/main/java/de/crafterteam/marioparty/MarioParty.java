@@ -7,6 +7,8 @@ import de.crafterteam.marioparty.game.Game;
 import de.crafterteam.marioparty.game.GameListener;
 import de.crafterteam.marioparty.game.Stats;
 import de.crafterteam.marioparty.pack.ResourcePack;
+import de.crafterteam.marioparty.rank.Ranks;
+import de.crafterteam.marioparty.rank.TabList;
 import de.crafterteam.marioparty.util.Items;
 import de.crafterteam.marioparty.world.Builder;
 import de.crafterteam.marioparty.world.PartyWorld;
@@ -30,6 +32,8 @@ public final class MarioParty extends JavaPlugin {
     private Builder builder;
     private Stats stats;
     private Game game;
+    private Ranks ranks;
+    private TabList tab;
 
     public static MarioParty get() {
         return instance;
@@ -50,9 +54,12 @@ public final class MarioParty extends JavaPlugin {
         world = new PartyWorld(this);
         stats = new Stats(this);
         game = new Game(this);
+        ranks = new Ranks(this);
+        tab = new TabList(this);
 
         getServer().getPluginManager().registerEvents(pack, this);
         getServer().getPluginManager().registerEvents(new GameListener(this), this);
+        getServer().getPluginManager().registerEvents(tab, this);
 
         PartyCommand cmd = new PartyCommand(this);
         PluginCommand pc = getCommand("mp");
@@ -65,6 +72,8 @@ public final class MarioParty extends JavaPlugin {
         Bukkit.getScheduler().runTask(this, () -> {
             world.load();
             lobby.init();
+            ranks.start();
+            tab.start();
             game.init();
             for (Player p : Bukkit.getOnlinePlayers()) game.handleJoin(p);
         });
@@ -103,5 +112,13 @@ public final class MarioParty extends JavaPlugin {
 
     public Game game() {
         return game;
+    }
+
+    public Ranks ranks() {
+        return ranks;
+    }
+
+    public TabList tab() {
+        return tab;
     }
 }

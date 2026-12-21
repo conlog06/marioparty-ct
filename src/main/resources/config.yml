@@ -50,6 +50,30 @@ network:
   # Server-Name des Lobby-Servers im BungeeCord (für "Zur Lobby" und nach dem Spiel). Leer = zurück in den Wartebereich.
   lobby-server: "lobby"
 
+# Ränge (gleicher Look wie im Netzwerk) ───────────────────────
+ranks:
+  # auto = LuckPerms (Prefix, Gewichtung, Meta „name-color“), Fallback ranks.json des LobbySystems
+  # lobbysystem = immer plugins/LobbySystem/ranks.json bzw. dessen Standard-Ränge (Rechte lobbysystem.rank.*)
+  source: auto
+  clantag-format: ' <dark_gray>[<yellow>{tag}<dark_gray>]'
+
+# Chat: Rang-Prefix, Name in Rangfarbe, Clantag – im Spiel mit Figurfarbe davor
+chat:
+  enabled: true
+  format: '{figure}{prefix}{name}{suffix}<dark_gray> » <white>'
+
+# Tab-Liste: Rang-Prefix + Name in Rangfarbe + Clantag, sortiert nach Rang.
+# Im Spiel: Figurfarbe ■, Sterne & Münzen dahinter, sortiert nach Platzierung.
+# Platzhalter: {online} {max} {server} {rank} {ping} {wins} {games} {state} {players} {max_players}
+#              {round} {rounds} {board} {stars} {coins} {place} {turn} {figure}
+tablist:
+  enabled: true
+  show-stats-ingame: true
+  header: '\n<logo>\n<dark_gray>CrafterTeam-Netzwerk\n'
+  footer-waiting: '\n<gray>Spieler <white>{players}/{max_players}<dark_gray> · <gray>Brett <white>{board}<dark_gray> · <gray>Runden <white>{rounds}\n<gray>Rang {rank}<dark_gray> · <gray>Siege <gold>{wins}<dark_gray> · <gray>Ping <white>{ping} ms\n'
+  footer-ingame: '\n<gray>Runde <white>{round}/{rounds}<dark_gray> · <gray>Brett <white>{board}<dark_gray> · <gray>Am Zug: {turn}\n<gray>Du: {figure}<dark_gray> · <gray>Platz <white>{place}<dark_gray> · <#FDE047>★ {stars}<dark_gray> · <#F59E0B>● {coins}\n'
+  footer-spectator: '\n<gray>Du schaust zu<dark_gray> · <gray>Runde <white>{round}/{rounds}<dark_gray> · <gray>Brett <white>{board}\n<gray>Rang {rank}<dark_gray> · <gray>Ping <white>{ping} ms\n'
+
 lobbysystem:
   enabled: true
   game-id: marioparty

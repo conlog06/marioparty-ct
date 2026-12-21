@@ -3,28 +3,62 @@ package de.crafterteam.marioparty.bridge;
 import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.util.Msg;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+import org.jetbrains.annotations.NotNull;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * BungeeCord („Zur Lobby“) und Coins: gemeinsames Lobby-Guthaben über die CoinAPI des LobbySystems,
- * sonst lokal in stats.yml. Freunde/Party/Ban laufen komplett über das BungeeSystem auf dem Proxy.
+ * BungeeCord/BungeeSystem und Coins:
+ * <ul>
+ *   <li>„Zur Lobby“ per BungeeCord-Connect auf network.lobby-server</li>
+ *   <li>Kanal crafterteam:bungee: HELLO (Servername vom Proxy) → SERVER_INFO, CLANTAG für Tab & Chat</li>
+ *   <li>Coins: gemeinsames Lobby-Guthaben über die CoinAPI des LobbySystems, sonst lokal in stats.yml</li>
+ * </ul>
+ * Freunde/Party/Ban laufen komplett über das BungeeSystem auf dem Proxy.
  */
-public final class Network {
+public final class Network implements PluginMessageListener {
 
     public static final String BUNGEE = "BungeeCord";
+    public static final String CHANNEL = "crafterteam:bungee";
 
     private final MarioParty plugin;
+    private final Map<UUID, String> clanTags = new ConcurrentHashMap<>();
+    private volatile String serverName = "";
+    private volatile boolean proxy;
 
     public Network(MarioParty plugin) {
         this.plugin = plugin;
     }
 
     public void start() {
-        plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, BUNGEE);
+        var m = plugin.getServer().getMessenger();
+        m.registerOutgoingPluginChannel(plugin, BUNGEE);
+        m.registerOutgoingPluginChannel(plugin, CHANNEL);
+        m.registerIncomingPluginChannel(plugin, CHANNEL, this);
+    }
+
+    public boolean proxyDetected() {
+        return proxy;
+    }
+
+    public String serverName() {
+        return serverName == null || serverName.isBlank() ? "MarioParty" : serverName;
+    }
+
+    public String clanTag(UUID id) {
+        return clanTags.get(id);
+    }
+
+    public void forget(UUID id) {
+        clanTags.remove(id);
     }
 
     public boolean lobbyConfigured() {
@@ -50,5 +84,60 @@ public final class Network {
         if (amount <= 0) return;
         if (plugin.lobby().coinsActive()) plugin.lobby().addCoins(id, amount, reason);
         else plugin.stats().addWallet(id, amount);
+    }
+
+    private void send(Player via, String type, Writer w) {
+        if (via == null || !via.isOnline()) return;
+        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream(); DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeUTF(type);
+            w.write(out);
+            via.sendPluginMessage(plugin, CHANNEL, bytes.toByteArray());
+        } catch (IOException e) {
+            plugin.getLogger().warning("BungeeSystem-Nachricht fehlgeschlagen: " + e.getMessage());
+        }
+    }
+
+    @FunctionalInterface
+    private interface Writer {
+        void write(DataOutputStream out) throws IOException;
+    }
+
+    @Override
+    public void onPluginMessageReceived(@NotNull String channel, @NotNull Player carrier, byte @NotNull [] message) {
+        if (!CHANNEL.equals(channel)) return;
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(message))) {
+            String type = in.readUTF();
+            switch (type) {
+                case "HELLO" -> {
+                    in.readInt();
+                    in.readUTF();
+                    if (in.available() > 0) in.readUTF();
+                    String name = in.available() > 0 ? in.readUTF() : "";
+                    if (!proxy) plugin.getLogger().info("BungeeSystem erkannt" + (name.isBlank() ? "." : " – Server " + name + "."));
+                    proxy = true;
+                    if (!name.isBlank()) serverName = name;
+                    send(carrier, "SERVER_INFO", out -> {
+                        out.writeUTF("MarioParty");
+                        out.writeUTF(plugin.getPluginMeta().getVersion());
+                        out.writeBoolean(true);
+                        out.writeUTF("aus (lokale stats.yml)");
+                        out.writeUTF("");
+                        out.writeUTF(carrier.getUniqueId().toString());
+                    });
+                }
+                case "CLANTAG" -> {
+                    UUID uuid = UUID.fromString(in.readUTF());
+                    String tag = in.readUTF();
+                    if (tag.isEmpty()) clanTags.remove(uuid);
+                    else clanTags.put(uuid, tag);
+                    Player p = plugin.getServer().getPlayer(uuid);
+                    if (p != null) plugin.getServer().getScheduler().runTask(plugin, () -> plugin.tab().update(p));
+                }
+                default -> {
+                }
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            plugin.getLogger().fine("Ungültige BungeeSystem-Nachricht: " + e.getMessage());
+        }
     }
 }

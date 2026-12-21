@@ -64,6 +64,7 @@ public final class Menus {
                 Msg.send(pl, "<mut>Deine Figur: " + gp.color.tag() + gp.color.display);
                 g.closeSilently(pl);
                 game.hud().sidebarAll();
+                plugin.tab().update(pl);
             });
         }
         g.fill().open(p);

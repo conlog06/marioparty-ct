@@ -96,7 +96,6 @@ public final class Hud {
         if (color == null) return;
         p.getInventory().setChestplate(armor(new ItemStack(Material.LEATHER_CHESTPLATE), color));
         p.getInventory().setBoots(armor(new ItemStack(Material.LEATHER_BOOTS), color));
-        p.playerListName(Msg.mm(color.tag() + "■ <txt>" + p.getName()));
     }
 
     private static ItemStack armor(ItemStack it, PlayerColor color) {

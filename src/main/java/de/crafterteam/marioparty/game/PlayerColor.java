@@ -27,6 +27,10 @@ public enum PlayerColor {
         return Color.fromRGB(Integer.parseInt(hex.substring(1), 16));
     }
 
+    public net.kyori.adventure.text.format.TextColor textColor() {
+        return net.kyori.adventure.text.format.TextColor.fromHexString(hex);
+    }
+
     /** MiniMessage-Farbtag, z. B. &lt;#EF4444&gt; */
     public String tag() {
         return "<" + hex + ">";
