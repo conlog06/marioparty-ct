@@ -22,8 +22,9 @@ public final class MysqlStore implements ProfileStore {
     private final Gson gson = new Gson();
     private Connection connection;
 
-    public MysqlStore(String host, int port, String database, String user, String password) throws Exception {
-        this.url = "jdbc:mysql://" + host + ":" + port + "/" + database + "?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8";
+    public MysqlStore(String host, int port, String database, String user, String password, String properties) throws Exception {
+        String props = properties == null || properties.isBlank() ? "useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8" : properties;
+        this.url = "jdbc:mysql://" + host + ":" + port + "/" + database + "?" + props;
         this.user = user;
         this.password = password;
         try (Statement st = conn().createStatement()) {

@@ -64,14 +64,20 @@ rewards:
 # Setzen mit /mp setlobby
 waiting-spawn: ""
 
-# Profile (Level, Erfolge, Quests, Kosmetik): MySQL oder lokale Dateien (plugins/MarioParty/players)
+# Profile (Level, Erfolge, Quests, Kosmetik):
+#  1. use-lobbysystem: true → gleiche MySQL-Datenbank wie das LobbySystem (liest plugins/LobbySystem/config.json),
+#     sofern dort MySQL aktiv ist. Tabelle: mp_profiles
+#  2. sonst enabled: true → eigene Zugangsdaten unten
+#  3. sonst lokale Dateien (plugins/MarioParty/players)
 mysql:
+  use-lobbysystem: true
   enabled: false
   host: localhost
   port: 3306
   database: lobby
   user: root
   password: ""
+  properties: "useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8"
 
 # Automatische Updates von GitHub (Release → plugins/update, wird beim nächsten Neustart eingespielt)
 updater:

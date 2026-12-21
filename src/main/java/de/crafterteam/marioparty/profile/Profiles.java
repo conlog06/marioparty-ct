@@ -3,7 +3,13 @@ package de.crafterteam.marioparty.profile;
 import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.game.PlayerColor;
 import org.bukkit.Bukkit;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.bukkit.configuration.ConfigurationSection;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 import java.util.List;
 import java.util.Map;
@@ -35,16 +41,48 @@ public final class Profiles {
 
     public void start() {
         ConfigurationSection m = plugin.getConfig().getConfigurationSection("mysql");
-        if (m != null && m.getBoolean("enabled", false)) {
+        // 1) Datenbank des LobbySystems mitbenutzen (plugins/LobbySystem/config.json → "mysql")
+        if (m == null || m.getBoolean("use-lobbysystem", true)) {
+            JsonObject lobby = lobbyMysql();
+            if (lobby != null) {
+                try {
+                    store = new MysqlStore(str(lobby, "host", "localhost"), lobby.has("port") ? lobby.get("port").getAsInt() : 3306,
+                            str(lobby, "database", "lobby"), str(lobby, "user", "root"), str(lobby, "password", ""), str(lobby, "properties", ""));
+                    plugin.getLogger().info("Nutze die MySQL-Datenbank des LobbySystems (" + str(lobby, "database", "lobby") + ").");
+                } catch (Exception e) {
+                    plugin.getLogger().warning("LobbySystem-Datenbank nicht erreichbar (" + e.getMessage() + ").");
+                }
+            }
+        }
+        // 2) eigene Zugangsdaten
+        if (store == null && m != null && m.getBoolean("enabled", false)) {
             try {
                 store = new MysqlStore(m.getString("host", "localhost"), m.getInt("port", 3306), m.getString("database", "lobby"),
-                        m.getString("user", "root"), m.getString("password", ""));
+                        m.getString("user", "root"), m.getString("password", ""), m.getString("properties", ""));
             } catch (Exception e) {
                 plugin.getLogger().warning("MySQL nicht erreichbar (" + e.getMessage() + ") – nutze lokale Dateien.");
             }
         }
         if (store == null) store = new JsonStore(plugin.getDataFolder());
         plugin.getLogger().info("Profile: " + store.describe());
+    }
+
+    /** mysql-Block aus plugins/LobbySystem/config.json, nur wenn dort MySQL aktiv ist (sonst nutzt die Lobby SQLite) */
+    private JsonObject lobbyMysql() {
+        File f = new File(plugin.getDataFolder().getParentFile(), "LobbySystem/config.json");
+        if (!f.isFile()) return null;
+        try {
+            JsonObject root = JsonParser.parseString(Files.readString(f.toPath(), StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject my = root.has("mysql") ? root.getAsJsonObject("mysql") : null;
+            return my != null && my.has("enabled") && my.get("enabled").getAsBoolean() ? my : null;
+        } catch (Exception e) {
+            plugin.getLogger().warning("LobbySystem/config.json nicht lesbar: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static String str(JsonObject o, String key, String def) {
+        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : def;
     }
 
     public String storeName() {

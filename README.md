@@ -86,7 +86,7 @@ Einzelne Minigames lassen sich mit `disabled-minigames` abschalten.
   - **Würfel:** Gold, Feuer, Eis, Regenbogen
   - **Siegestänze** (bei Sternen & Sieg): Totem-Wirbel, Konfetti, Donnerschlag, Herzregen
 - Lobby-Kisten / Season-Pass: `mp cosmetic give {player} <id>` (Liste: `/mp cosmetic list`) oder Recht `marioparty.cosmetic.<id>`.
-- Profile in `plugins/MarioParty/players/*.json` oder MySQL-Tabelle `mp_profiles`.
+- Profile in der **Datenbank des LobbySystems** (automatisch, wenn dort MySQL aktiv ist – Tabelle `mp_profiles`), sonst eigene MySQL-Daten oder `plugins/MarioParty/players/*.json`.
 
 ## Mehrere Spiele, Bots, Zuschauer
 - `games: N` – N Spiele gleichzeitig, jedes mit eigenem Wartebereich, Brett und Arena. Neue Spieler landen im vollsten Spiel mit Platz; `/mp join <nr>`, `/mp list`. Chat & Tab pro Spiel.
