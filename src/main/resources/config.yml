@@ -35,7 +35,10 @@ builtin-boards: true
 # Automatische Felderkennung im Brett-Editor (/mp board scan):
 # Markierungsblock 1–3 Blöcke unter begehbarem Boden → Feldart (Standard passt zu Voxel-Party-Maps)
 board-scan:
-  height: 10
+  # ± Blöcke über/unter dir, die durchsucht werden
+  height: 25
+  # Feldgröße in Blöcken (Voxel Party: 3×3 = 9) – kleinere/größere Flächen sind Deko
+  min-field-size: 4
   max-field-size: 30
   max-path: 40
   markers:

@@ -54,7 +54,7 @@ public final class BoardEditor {
             + "\n <txt>/mp board world <Ordner> <dim>– Map laden und hinteleportieren"
             + "\n <txt>/mp board create <id> [Name] <dim>– neues Brett in dieser Welt"
             + "\n <txt>/mp board edit <id> <dim>· <txt>/mp board list <dim>· <txt>/mp board tp <id> <dim>· <txt>/mp board delete <id>"
-            + "\n <txt>/mp board scan [Radius] <dim>– Felder automatisch erkennen (Markierungsblöcke unter dem Boden)"
+            + "\n <txt>/mp board scan [Radius] [Höhe] <dim>– Felder automatisch erkennen (Markierungsblöcke im/unter dem Boden)"
             + "\n <txt>/mp board orient <dim>– auf dem Startfeld stehen, zum 2. Feld schauen → Laufrichtung festlegen"
             + "\n <txt>/mp board field [Typ] <dim>– Feld unter dir setzen (wird mit dem letzten verbunden)"
             + "\n <txt>/mp board type <Typ> <dim>· <txt>/mp board remove <dim>· <txt>/mp board start <dim>– für das Feld unter dir"
@@ -219,7 +219,8 @@ public final class BoardEditor {
             }
             case "scan" -> {
                 int r = args.length > 2 ? Math.max(10, Math.min(160, Integer.parseInt(args[2]))) : 60;
-                scan(p, s, r);
+                int h = args.length > 3 ? Math.max(3, Math.min(64, Integer.parseInt(args[3]))) : plugin.getConfig().getInt("board-scan.height", 25);
+                scan(p, s, r, h);
             }
             case "orient" -> orient(p, s);
             case "save" -> {
@@ -350,7 +351,7 @@ public final class BoardEditor {
         return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF);
     }
 
-    private void scan(Player p, Session s, int r) {
+    private void scan(Player p, Session s, int r, int dy) {
         World w = p.getWorld();
         if (!w.getName().equals(s.board.world)) {
             Msg.send(p, "<bad>Du bist nicht in der Welt des Bretts (" + s.board.world + ").");
@@ -358,8 +359,8 @@ public final class BoardEditor {
         }
         Map<Material, FieldType> markers = markers();
         int maxCluster = plugin.getConfig().getInt("board-scan.max-field-size", 30);
+        int minCluster = plugin.getConfig().getInt("board-scan.min-field-size", 4);
         int cx = p.getLocation().getBlockX(), cy = p.getLocation().getBlockY(), cz = p.getLocation().getBlockZ();
-        int dy = plugin.getConfig().getInt("board-scan.height", 10);
         // 1) begehbare Zellen mit Markierung darunter
         Map<Long, FieldType> marked = new HashMap<>();
         Map<Long, int[]> pos = new HashMap<>();
@@ -403,7 +404,7 @@ public final class BoardEditor {
                             }
                         }
             }
-            int id = cells.size() <= maxCluster ? clusters.size() : -1;
+            int id = cells.size() <= maxCluster && cells.size() >= minCluster ? clusters.size() : -1;
             for (int[] c : cells) clusterOf.put(key(c[0], c[1], c[2]), id);
             if (id >= 0) {
                 clusters.add(cells);
@@ -441,6 +442,7 @@ public final class BoardEditor {
         Map<Integer, Set<Integer>> adj = new LinkedHashMap<>();
         for (int i = 0; i < clusters.size(); i++) adj.put(i, new HashSet<>());
         for (int i = 0; i < clusters.size(); i++) {
+            Map<Integer, Integer> hits = new HashMap<>();
             Map<Long, Integer> dist = new HashMap<>();
             ArrayDeque<int[]> q = new ArrayDeque<>();
             for (int[] c : clusters.get(i)) {
@@ -462,14 +464,24 @@ public final class BoardEditor {
                         dist.put(nk, d + 1);
                         Integer other = clusterOf.get(nk);
                         if (other != null && other >= 0 && other != i) {
-                            adj.get(i).add(other);
-                            adj.get(other).add(i);
+                            hits.putIfAbsent(other, d + 1);
                             continue; // nicht durch andere Felder hindurch
                         }
                         q.add(new int[]{nx, ny, nz});
                         break;
                     }
                 }
+            }
+            // nur die nächsten Felder verbinden (max. 3, kaum weiter als das nächste) – offene Plätze verbinden sonst alles mit allem
+            List<Map.Entry<Integer, Integer>> sorted = new ArrayList<>(hits.entrySet());
+            sorted.sort(Map.Entry.comparingByValue());
+            if (sorted.isEmpty()) continue;
+            int d0 = sorted.get(0).getValue();
+            for (int k = 0; k < Math.min(3, sorted.size()); k++) {
+                if (sorted.get(k).getValue() > d0 * 1.5 + 2) break;
+                int o = sorted.get(k).getKey();
+                adj.get(i).add(o);
+                adj.get(o).add(i);
             }
         }
         s.board.nodes.clear();
