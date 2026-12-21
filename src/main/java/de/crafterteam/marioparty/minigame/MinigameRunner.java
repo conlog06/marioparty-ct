@@ -238,7 +238,7 @@ public final class MinigameRunner {
                 }
                 if (phaseTicks >= 80) begin();
             }
-            case RUNNING -> running();
+            case RUNNING -> runTick();
             case RESULTS -> {
                 if (phaseTicks >= 70) close();
             }
@@ -273,7 +273,7 @@ public final class MinigameRunner {
         mg.start();
     }
 
-    private void running() {
+    private void runTick() {
         ticks++;
         mg.tick(ticks);
         if (phase != Phase.RUNNING) return;

@@ -122,7 +122,7 @@ public final class HideAndSeekMini extends Minigame {
         if (t == HIDE * 20) {
             for (Player p : run.online()) {
                 Msg.title(p, "<bad><b>Die Suche beginnt!", "", 30);
-                p.playSound(p.getLocation(), Sound.ENTITY_WOLF_HOWL, 0.6f, 1.2f);
+                p.playSound(p.getLocation(), Sound.BLOCK_BELL_USE, 1f, 0.8f);
             }
         }
         if (t > HIDE * 20 && t % 20 == 0) {
