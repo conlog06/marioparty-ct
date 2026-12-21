@@ -34,19 +34,27 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Ein gebautes Spielbrett als Graph: Hauptrunde + Abkürzungen (Abzweigungen), Stern, Schilder und Deko.
- * Wird bei jedem Spiel frisch an der Stelle seines Spiels gebaut (vorher wird der Bereich geleert).
+ * Ein Spielbrett als Graph: Hauptrunde + Abkürzungen (Abzweigungen), Stern und Schilder.
+ * Eingebaute Bretter werden bei jedem Spiel frisch gebaut: runde Felder mit Rand, Wege mit Begrenzung (Mauer + unsichtbare Barriere),
+ * damit man selbst über das Brett laufen kann. Eigene Bretter liegen auf einer importierten Map (siehe {@link CustomBoard}).
  */
 public final class Board {
 
     public static final String TAG = "marioparty";
     /** Bereich relativ zum Ursprung, der vor dem Bauen geleert wird (passt für alle Bretter) */
-    private static final int MIN = -12, MAX_X = 58, MAX_Z = 42;
+    private static final int MIN = -12, MAX_X = 100, MAX_Z = 70;
+    /** Rasterabstand eingebauter Bretter: Feld (5×5 rund) + Rand + 1 Block Weg + Rand */
+    private static final int S = 8;
 
     private final MarioParty plugin;
     private final BoardMap map;
+    private final CustomBoard custom;
+    private final BoardDef def;
     private final Random random;
     private final int ox, oz;
+    private World world;
+    private int start;
+    private final Map<Long, Integer> padCells = new HashMap<>();
     private final List<Field> fields = new ArrayList<>();
     private final List<Entity> entities = new ArrayList<>();
     private int loopSize;
@@ -55,17 +63,75 @@ public final class Board {
     private TextDisplay starText;
     private float starYaw;
 
-    public Board(MarioParty plugin, BoardMap map, long seed, Location origin) {
+    public Board(MarioParty plugin, BoardDef def, long seed, Location origin) {
         this.plugin = plugin;
-        this.map = map;
+        this.def = def;
+        this.map = def instanceof BoardMap m ? m : null;
+        this.custom = def instanceof CustomBoard c ? c : null;
         this.random = new Random(seed);
         this.ox = origin.getBlockX();
         this.oz = origin.getBlockZ();
-        layout();
+        if (map != null) {
+            world = plugin.world().world();
+            layout();
+        } else {
+            world = plugin.boards().world(custom);
+            layoutCustom();
+        }
     }
 
-    public BoardMap map() {
-        return map;
+    public BoardDef def() {
+        return def;
+    }
+
+    public String display() {
+        return def.display();
+    }
+
+    public String color() {
+        return def.color();
+    }
+
+    /** Startfeld */
+    public int start() {
+        return start;
+    }
+
+    public World boardWorld() {
+        return world;
+    }
+
+    /** Feld, auf dem diese Position liegt (oder null) – fürs Selbst-Laufen */
+    public Field fieldAt(Location l) {
+        if (l.getWorld() != world) return null;
+        if (map != null) {
+            Integer i = padCells.get(key(l.getBlockX(), l.getBlockZ()));
+            if (i == null) return null;
+            Field f = fields.get(i);
+            return Math.abs(l.getY() - f.y) <= 2.5 ? f : null;
+        }
+        Field best = null;
+        double bestD = custom.radius * custom.radius;
+        for (Field f : fields) {
+            if (Math.abs(l.getY() - f.y) > 2.5) continue;
+            double dx = l.getX() - (f.x + 0.5), dz = l.getZ() - (f.z + 0.5), d = dx * dx + dz * dz;
+            if (d <= bestD) {
+                bestD = d;
+                best = f;
+            }
+        }
+        return best;
+    }
+
+    private void layoutCustom() {
+        for (int i = 0; i < custom.nodes.size(); i++) {
+            CustomBoard.Node n = custom.nodes.get(i);
+            fields.add(new Field(i, n.x, n.y, n.z, n.type, false, new Location(world, n.x + 0.5, n.y, n.z + 0.5)));
+        }
+        for (int i = 0; i < fields.size(); i++)
+            fields.get(i).next = custom.nodes.get(i).next.stream().mapToInt(Integer::intValue).toArray();
+        loopSize = fields.size();
+        start = custom.start;
     }
 
     public int size() {
@@ -124,7 +190,7 @@ public final class Board {
     }
 
     private World world() {
-        return plugin.world().world();
+        return world;
     }
 
     // ── Aufbau ───────────────────────────────────────────────────
@@ -225,8 +291,8 @@ public final class Board {
     }
 
     private void add(int gx, int gy, FieldType t, boolean shortcut) {
-        int bx = ox + gx * 4 + 1, bz = oz + gy * 4 + 1;
-        fields.add(new Field(fields.size(), bx, bz, t, shortcut, new Location(null, bx + 0.5, PartyWorld.Y + 1, bz + 0.5)));
+        int bx = ox + gx * S + 3, bz = oz + gy * S + 3;
+        fields.add(new Field(fields.size(), bx, PartyWorld.Y + 1, bz, t, shortcut, new Location(world, bx + 0.5, PartyWorld.Y + 1, bz + 0.5)));
     }
 
     private FieldType randomType(boolean shortcut) {
@@ -238,16 +304,19 @@ public final class Board {
 
     /** Bereich leeren, Brett bauen, Schilder setzen. done läuft im Hauptthread, wenn alles steht. */
     public void build(Runnable done) {
+        if (custom != null) {
+            buildCustom(done);
+            return;
+        }
         World w = world();
         Builder b = plugin.builder();
         int y = PartyWorld.Y;
-        for (Field f : fields) f.center.setWorld(w);
         for (int cx = (ox + MIN) >> 4; cx <= (ox + MAX_X) >> 4; cx++)
             for (int cz = (oz + MIN) >> 4; cz <= (oz + MAX_Z) >> 4; cz++) w.addPluginChunkTicket(cx, cz, plugin);
         wipeEntities(w, ox, oz);
         b.fill(w, ox + MIN, y - 3, oz + MIN, ox + MAX_X, y + 14, oz + MAX_Z, Material.AIR);
 
-        int x1 = ox - 6, z1 = oz - 6, x2 = ox + (map.width() - 1) * 4 + 8, z2 = oz + (map.height() - 1) * 4 + 8;
+        int x1 = ox - 5, z1 = oz - 5, x2 = ox + (map.width() - 1) * S + 11, z2 = oz + (map.height() - 1) * S + 11;
         Set<Long> path = new HashSet<>();
         for (int x = x1; x <= x2; x++)
             for (int z = z1; z <= z2; z++) {
@@ -257,30 +326,115 @@ public final class Board {
                 b.set(w, x, y - 1, z, map.under);
                 b.set(w, x, y, z, map.ground);
             }
+        Material wall = wall(), barrier = Material.BARRIER;
+        // Öffnungen jedes Feldes: Richtungen zu Nachfolgern und Vorgängern
+        Map<Integer, Set<Long>> openings = new HashMap<>();
         for (Field a : fields)
             for (int n : a.next) {
                 Field c = fields.get(n);
-                int mx = (a.x + c.x) / 2, mz = (a.z + c.z) / 2;
-                boolean alongX = a.z == c.z;
-                Material m = a.shortcut || c.shortcut ? shortcutPath() : map.path;
-                for (int o = -1; o <= 1; o++) {
-                    int x = alongX ? mx : mx + o, z = alongX ? mz + o : mz;
-                    b.set(w, x, y, z, m);
-                    mark(path, x, z);
-                }
+                openings.computeIfAbsent(a.index, k -> new HashSet<>()).add(dir(c.x - a.x, c.z - a.z));
+                openings.computeIfAbsent(c.index, k -> new HashSet<>()).add(dir(a.x - c.x, a.z - c.z));
             }
+        Set<Long> walls = new HashSet<>(), floor = new HashSet<>();
         for (Field f : fields) {
-            for (int dx = -1; dx <= 1; dx++)
-                for (int dz = -1; dz <= 1; dz++) {
-                    b.set(w, f.x + dx, y, f.z + dz, dx == 0 && dz == 0 ? f.type.inner : f.type.outer);
+            Set<Long> open = openings.getOrDefault(f.index, Set.of());
+            for (int dx = -3; dx <= 3; dx++)
+                for (int dz = -3; dz <= 3; dz++) {
+                    int d = Math.max(Math.abs(dx), Math.abs(dz));
+                    long k = key(f.x + dx, f.z + dz);
                     mark(path, f.x + dx, f.z + dz);
+                    if (d <= 2) {
+                        boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
+                        b.set(w, f.x + dx, y, f.z + dz, corner ? pathFloor(f.shortcut) : dx == 0 && dz == 0 ? f.type.inner : f.type.outer);
+                        floor.add(k);
+                        if (!corner) padCells.put(k, f.index);
+                    } else {
+                        boolean isOpen = false;
+                        for (long o : open) {
+                            int ox2 = (int) (o >> 32), oz2 = (int) o;
+                            if (ox2 != 0 && dx == 3 * ox2 && Math.abs(dz) <= 1 || oz2 != 0 && dz == 3 * oz2 && Math.abs(dx) <= 1) isOpen = true;
+                        }
+                        if (isOpen) {
+                            b.set(w, f.x + dx, y, f.z + dz, pathFloor(f.shortcut));
+                            floor.add(k);
+                        } else walls.add(k);
+                    }
                 }
         }
+        // Wege zwischen den Feldern (1 Block zwischen den Rändern), seitlich begrenzt
+        for (Field a : fields)
+            for (int n : a.next) {
+                Field c = fields.get(n);
+                boolean sc = a.shortcut || c.shortcut;
+                int sx = Integer.signum(c.x - a.x), sz = Integer.signum(c.z - a.z);
+                for (int step = 4; step <= S - 4; step++) {
+                    int mx = a.x + sx * step, mz = a.z + sz * step;
+                    for (int o = -2; o <= 2; o++) {
+                        int x = mx + (sx == 0 ? o : 0), z = mz + (sz == 0 ? o : 0);
+                        mark(path, x, z);
+                        if (Math.abs(o) <= 1) {
+                            b.set(w, x, y, z, pathFloor(sc));
+                            floor.add(key(x, z));
+                        } else walls.add(key(x, z));
+                    }
+                }
+            }
+        walls.removeAll(floor);
+        for (long k : walls) {
+            int x = (int) (k >> 32), z = (int) k;
+            b.set(w, x, y + 1, z, wall);
+            b.set(w, x, y + 2, z, barrier);
+            b.set(w, x, y + 3, z, barrier);
+        }
+        // Laternen auf den Ecken der Ränder
+        for (Field f : fields)
+            for (int[] c : new int[][]{{-3, -3}, {3, -3}, {-3, 3}, {3, 3}})
+                if (walls.contains(key(f.x + c[0], f.z + c[1]))) b.set(w, f.x + c[0], y + 2, f.z + c[1], lamp());
         decorate(b, w, x1, z1, x2, z2, path);
         b.then(() -> {
             for (Field f : fields) label(f);
             done.run();
         });
+    }
+
+    private void buildCustom(Runnable done) {
+        World w = world();
+        if (w == null) {
+            plugin.getLogger().warning("Welt " + custom.world + " für Brett " + custom.id + " nicht gefunden!");
+            done.run();
+            return;
+        }
+        for (Field f : fields) {
+            w.addPluginChunkTicket(f.x >> 4, f.z >> 4, plugin);
+            if (custom.labels) label(f);
+        }
+        done.run();
+    }
+
+    private static long dir(int dx, int dz) {
+        return ((long) Integer.signum(dx) << 32) ^ (Integer.signum(dz) & 0xffffffffL);
+    }
+
+    private Material wall() {
+        return switch (map) {
+            case PILZWALD -> Material.STRIPPED_OAK_LOG;
+            case WUESTE -> Material.CUT_SANDSTONE;
+            case EISGIPFEL -> Material.POLISHED_DIORITE;
+            case VULKAN -> Material.POLISHED_BLACKSTONE_BRICKS;
+            case GEISTERSCHLOSS -> Material.DEEPSLATE_BRICKS;
+            case STADT -> Material.SMOOTH_QUARTZ;
+        };
+    }
+
+    private Material lamp() {
+        return switch (map) {
+            case GEISTERSCHLOSS, VULKAN -> Material.SOUL_LANTERN;
+            default -> Material.LANTERN;
+        };
+    }
+
+    private Material pathFloor(boolean shortcut) {
+        return shortcut ? shortcutPath() : map.path;
     }
 
     private Material shortcutPath() {
@@ -467,7 +621,7 @@ public final class Board {
 
     /** Flach liegende Beschriftung auf dem Feld (von oben lesbar). Abzweigungen bekommen einen Hinweis. */
     private void label(Field f) {
-        Location at = new Location(world(), f.x + 0.5, PartyWorld.Y + 1.02, f.z + 0.5, 0f, -90f);
+        Location at = new Location(world(), f.x + 0.5, f.y + 0.02, f.z + 0.5, 0f, -90f);
         track(world().spawn(at, TextDisplay.class, t -> {
             t.text(Msg.mm("<b>" + f.type.label));
             t.setBillboard(Display.Billboard.FIXED);
@@ -488,7 +642,7 @@ public final class Board {
     public void placeStar(Set<Integer> avoid) {
         List<Integer> options = new ArrayList<>();
         for (Field f : fields) {
-            if (f.type == FieldType.START || f.type == FieldType.SHOP || f.junction() || f.index == starIndex
+            if (f.type == FieldType.START || f.index == start || f.type == FieldType.SHOP || f.junction() || f.index == starIndex
                     || avoid.contains(f.index)) continue;
             options.add(f.index);
         }
@@ -534,6 +688,10 @@ public final class Board {
         entities.clear();
         World w = world();
         if (w == null) return;
+        if (custom != null) {
+            for (Field f : fields) w.removePluginChunkTicket(f.x >> 4, f.z >> 4, plugin);
+            return;
+        }
         wipeEntities(w, ox, oz);
         for (int cx = (ox + MIN) >> 4; cx <= (ox + MAX_X) >> 4; cx++)
             for (int cz = (oz + MIN) >> 4; cz <= (oz + MAX_Z) >> 4; cz++) w.removePluginChunkTicket(cx, cz, plugin);

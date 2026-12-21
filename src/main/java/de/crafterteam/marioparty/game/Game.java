@@ -2,7 +2,7 @@ package de.crafterteam.marioparty.game;
 
 import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.board.Board;
-import de.crafterteam.marioparty.board.BoardMap;
+import de.crafterteam.marioparty.board.BoardDef;
 import de.crafterteam.marioparty.board.Field;
 import de.crafterteam.marioparty.minigame.MinigameRunner;
 import de.crafterteam.marioparty.minigame.MinigameType;
@@ -58,7 +58,7 @@ public final class Game {
     private final Map<UUID, GamePlayer> players = new LinkedHashMap<>();
     private final Set<UUID> spectators = new LinkedHashSet<>();
     private final List<UUID> order = new ArrayList<>();
-    private final Map<UUID, BoardMap> boardVotes = new HashMap<>();
+    private final Map<UUID, String> boardVotes = new HashMap<>();
     private final Map<UUID, Integer> roundVotes = new HashMap<>();
     private final List<MinigameType> recent = new ArrayList<>();
 
@@ -294,7 +294,7 @@ public final class Game {
         players.remove(p.getUniqueId());
         spectators.add(p.getUniqueId());
         Hud.reset(p, GameMode.SPECTATOR);
-        Location at = board != null ? board.field(0).stand().add(8, 14, 6) : waitingSpawn();
+        Location at = board != null ? board.field(board.start()).stand().add(8, 14, 6) : waitingSpawn();
         p.teleport(at);
         Msg.send(p, "<mut>Spiel <txt>#" + (id + 1) + "<mut> läuft schon – du schaust zu. Die Kamera folgt dem Spieler am Zug "
                 + "<dim>(Shift = frei fliegen)<mut>.");
@@ -363,9 +363,9 @@ public final class Game {
         return PlayerColor.ROT;
     }
 
-    public void voteBoard(Player p, BoardMap map) {
-        boardVotes.put(p.getUniqueId(), map);
-        Msg.send(p, "<mut>Du stimmst für " + map.color + map.display + "<mut>.");
+    public void voteBoard(Player p, BoardDef map) {
+        boardVotes.put(p.getUniqueId(), map.id());
+        Msg.send(p, "<mut>Du stimmst für " + map.color() + map.display() + "<mut>.");
         hud.sidebarAll();
     }
 
@@ -375,9 +375,9 @@ public final class Game {
         hud.sidebarAll();
     }
 
-    public int votes(BoardMap m) {
+    public int votes(BoardDef m) {
         int n = 0;
-        for (BoardMap v : boardVotes.values()) if (v == m) n++;
+        for (String v : boardVotes.values()) if (v.equals(m.id())) n++;
         return n;
     }
 
@@ -387,9 +387,10 @@ public final class Game {
         return n;
     }
 
-    public BoardMap leadingBoard() {
-        BoardMap best = BoardMap.values()[0];
-        for (BoardMap m : BoardMap.values()) if (votes(m) > votes(best)) best = m;
+    public BoardDef leadingBoard() {
+        List<BoardDef> choices = plugin.boards().choices(id);
+        BoardDef best = choices.get(0);
+        for (BoardDef m : choices) if (votes(m) > votes(best)) best = m;
         return best;
     }
 
@@ -461,15 +462,19 @@ public final class Game {
 
     private void startGame() {
         state = GameState.BUILDING;
-        BoardMap map = leadingBoard();
-        if (boardVotes.isEmpty()) map = BoardMap.values()[random.nextInt(BoardMap.values().length)];
+        BoardDef map = leadingBoard();
+        if (boardVotes.isEmpty()) {
+            List<BoardDef> choices = plugin.boards().choices(id);
+            map = choices.get(random.nextInt(choices.size()));
+        }
+        plugin.boards().lock(map, id);
         rounds = leadingRounds();
         round = 0;
         addBots();
         board = new Board(plugin, map, random.nextLong(), plugin.world().boardOrigin(id));
         for (Player p : online()) {
             p.setLevel(0);
-            Msg.title(p, map.color + "<b>" + map.display, "<mut>Das Brett wird aufgebaut …", 60);
+            Msg.title(p, map.color() + "<b>" + map.display(), "<mut>Das Brett wird aufgebaut …", 60);
             p.playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.2f);
         }
         board.build(this::beginBoard);
@@ -483,7 +488,7 @@ public final class Game {
         Collections.shuffle(order, random);
         int start = plugin.getConfig().getInt("start-coins", 10);
         for (GamePlayer gp : players.values()) {
-            gp.field = 0;
+            gp.field = board.start();
             gp.coins = start;
             gp.stars = 0;
             if (gp.bot) {
@@ -496,14 +501,15 @@ public final class Game {
             p.teleport(standLocation(gp));
             hud.boardHotbar(p, gp);
         }
-        board.placeStar(Set.of(0, 1, 2, 3));
+        int s0 = board.start();
+        board.placeStar(Set.of(s0, board.next(s0), board.advance(s0, 2), board.advance(s0, 3)));
         StringBuilder sb = new StringBuilder("<mut>Reihenfolge: ");
         for (int i = 0; i < order.size(); i++)
             sb.append(i == 0 ? "" : "<dim>, ").append(players.get(order.get(i)).tagName());
         broadcast(sb.toString());
         broadcast("<mut>Spielt <txt>" + rounds + " Runden<mut>. Wer am Ende die meisten <star>★ Sterne<mut> hat, gewinnt!");
         for (Player p : audience()) {
-            Msg.title(p, Msg.LOGO, board.map().color + board.map().display + " <dim>· <txt>" + rounds + " Runden", 60);
+            Msg.title(p, Msg.LOGO, board.color() + board.display() + " <dim>· <txt>" + rounds + " Runden", 60);
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.2f);
         }
         Bukkit.getScheduler().runTaskLater(plugin, this::startRound, 80L);
@@ -825,7 +831,7 @@ public final class Game {
                     .append(" <star>★").append(g.stars).append(" <coin>●").append(g.coins);
         }
         broadcast(sb.toString());
-        Location podium = board.field(0).stand();
+        Location podium = board.field(board.start()).stand();
         for (Player p : online()) {
             if (runnerOf(p) == null) p.teleport(podium.clone().add(random.nextDouble() * 2 - 1, 0, random.nextDouble() * 2 - 1));
         }
@@ -874,6 +880,7 @@ public final class Game {
         removeBots();
         if (board != null) board.clear();
         board = null;
+        plugin.boards().unlock(id);
         state = GameState.WAITING;
         round = 0;
         turnIndex = 0;

@@ -91,7 +91,7 @@ public final class Placeholders extends PlaceholderExpansion {
             case "game" -> String.valueOf(g.id() + 1);
             case "round" -> String.valueOf(g.round());
             case "rounds" -> String.valueOf(g.rounds());
-            case "board" -> g.board() == null ? "" : g.board().map().display;
+            case "board" -> g.board() == null ? "" : g.board().display();
             case "coins" -> gp == null ? "0" : String.valueOf(gp.coins);
             case "board_stars" -> gp == null ? "0" : String.valueOf(gp.stars);
             case "place" -> gp == null ? "-" : String.valueOf(g.ranking().indexOf(gp) + 1);

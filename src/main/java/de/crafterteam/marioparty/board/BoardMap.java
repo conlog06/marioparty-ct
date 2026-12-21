@@ -8,7 +8,7 @@ import org.bukkit.Material;
  * am früheren Ende entsteht eine Abzweigung, am späteren mündet sie wieder ein.
  * Ein Rasterfeld = 4 Blöcke (3×3 Feld + 1 Block Weg).
  */
-public enum BoardMap {
+public enum BoardMap implements BoardDef {
 
     PILZWALD("Pilzwald", "<#4ADE80>", Material.RED_MUSHROOM, Material.GRASS_BLOCK, Material.DIRT, Material.DIRT_PATH, new String[]{
             "S##########",
@@ -63,6 +63,31 @@ public enum BoardMap {
         this.under = under;
         this.path = path;
         this.grid = grid;
+    }
+
+    @Override
+    public String id() {
+        return name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    public String display() {
+        return display;
+    }
+
+    @Override
+    public String color() {
+        return color;
+    }
+
+    @Override
+    public Material icon() {
+        return icon;
+    }
+
+    @Override
+    public boolean custom() {
+        return false;
     }
 
     public int width() {

@@ -144,7 +144,7 @@ public final class Hud {
         if (s.lobby()) {
             if (plugin.games().all().size() > 1) l.add("<mut>Spiel <txt>#" + (game.id() + 1));
             l.add("<mut>Spieler <txt>" + game.humans() + "<dim>/<txt>" + game.maxPlayers());
-            l.add("<mut>Brett <txt>" + game.leadingBoard().display);
+            l.add("<mut>Brett <txt>" + game.leadingBoard().display());
             l.add("<mut>Runden <txt>" + game.leadingRounds());
             l.add(" ");
             l.add(s == GameState.COUNTDOWN ? "<mut>Start in <acc>" + Msg.time(game.countdown())
@@ -154,7 +154,7 @@ public final class Hud {
         } else {
             l.add("<mut>Runde <txt>" + Math.max(1, Math.min(game.round(), game.rounds())) + "<dim>/<txt>" + game.rounds()
                     + (game.finalRounds() ? " <bad><b>ENDSPURT" : ""));
-            if (game.board() != null) l.add("<mut>Brett " + game.board().map().color + game.board().map().display);
+            if (game.board() != null) l.add("<mut>Brett " + game.board().color() + game.board().display());
             l.add(" ");
             int place = 0;
             for (GamePlayer gp : game.ranking()) {

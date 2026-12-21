@@ -23,6 +23,29 @@ default-rounds: 10
 final-rounds: 5
 # Sekunden, bis automatisch gewürfelt wird
 turn-timeout: 25
+# self = nach dem Wurf selbst über das Brett laufen (wie bei Cytooxien, rückwärts geht nicht)
+# auto = Figur wird Feld für Feld gezogen
+walk-mode: self
+# Beim Selbst-Laufen: nach so vielen Sekunden ohne Fortschritt wird automatisch weitergezogen
+walk-idle-seconds: 10
+
+# Eingebaute Bretter in der Abstimmung anbieten (false = nur eigene Maps aus /mp board)
+builtin-boards: true
+
+# Automatische Felderkennung im Brett-Editor (/mp board scan):
+# Markierungsblock 1–3 Blöcke unter begehbarem Boden → Feldart (Standard passt zu Voxel-Party-Maps)
+board-scan:
+  height: 10
+  max-field-size: 30
+  max-path: 40
+  markers:
+    LIGHT_BLUE_CONCRETE: BLUE
+    RED_CONCRETE: RED
+    LIME_CONCRETE: EVENT
+    ORANGE_CONCRETE: DUEL
+    PINK_CONCRETE: EVENT
+    PURPLE_CONCRETE: DRAGON
+    RAW_IRON_BLOCK: GHOST
 # Münzen für Platz 1, 2, 3 … im Minigame
 minigame-rewards: [10, 6, 4, 2, 1]
 # Bonussterne am Ende (Minigame-Star, Lauf-Star, Glückspilz-Star)

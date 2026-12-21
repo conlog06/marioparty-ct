@@ -1,7 +1,7 @@
 package de.crafterteam.marioparty.game;
 
 import de.crafterteam.marioparty.MarioParty;
-import de.crafterteam.marioparty.board.BoardMap;
+import de.crafterteam.marioparty.board.BoardDef;
 import de.crafterteam.marioparty.board.FieldType;
 import de.crafterteam.marioparty.minigame.MinigameType;
 import de.crafterteam.marioparty.util.Gui;
@@ -74,13 +74,15 @@ public final class Menus {
     public void boardVote(Player p) {
         if (!game.state().lobby()) return;
         Gui g = new Gui(p, Gui.Texture.VOTE, "<pri>Brett-Abstimmung");
-        BoardMap[] maps = BoardMap.values();
-        int[] slots = centered(maps.length * 2 - 1, 1);
-        for (int i = 0; i < maps.length; i++) {
-            BoardMap m = maps[i];
-            ItemStack it = Items.make(m.icon, null, m.color + "<b>" + m.display,
-                    "<mut>Stimmen: <txt>" + game.votes(m), "", "<dim>» Klicken zum Abstimmen");
-            g.set(slots[i * 2], it, pl -> {
+        List<BoardDef> maps = plugin.boards().choices(game.id());
+        int[] slots = maps.size() <= 5 ? centered(maps.size() * 2 - 1, 1) : centered(Math.min(9, maps.size()), 1);
+        boolean spaced = maps.size() <= 5;
+        for (int i = 0; i < maps.size() && i < 18; i++) {
+            BoardDef m = maps.get(i);
+            ItemStack it = Items.make(m.icon(), null, m.color() + "<b>" + m.display(),
+                    m.custom() ? "<info>Eigene Map" : "<dim>Eingebautes Brett", "<mut>Stimmen: <txt>" + game.votes(m), "", "<dim>» Klicken zum Abstimmen");
+            int slot = spaced ? slots[i * 2] : i < 9 ? 9 + i : 18 + (i - 9);
+            g.set(slot, it, pl -> {
                 click(pl);
                 game.voteBoard(pl, m);
                 g.closeSilently(pl);

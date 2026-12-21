@@ -35,7 +35,7 @@ import java.util.Set;
  */
 public final class Turn {
 
-    public enum Phase {ROLL, ROLLING, MOVING, PROMPT, LANDED, DONE}
+    public enum Phase {ROLL, ROLLING, MOVING, WALKING, PROMPT, LANDED, DONE}
 
     private final MarioParty plugin;
     private final Game game;
@@ -45,6 +45,9 @@ public final class Turn {
     private TextDisplay counter;
     private BlockDisplay diceBlock;
     private BukkitTask task;
+    /** Spieler läuft selbst (Cytooxien-Stil) statt automatisch zu ziehen */
+    private boolean selfWalk;
+    private int idleTicks;
 
     Turn(MarioParty plugin, Game game, GamePlayer gp) {
         this.plugin = plugin;
@@ -138,6 +141,7 @@ public final class Turn {
                 counter.teleport(at.clone().add(0.35, 1.0, 0.35));
             }
         }
+        if (phase == Phase.WALKING) walkTick();
         if (gp.bot && phase == Phase.ROLL && ticks == 35) botBeforeRoll();
         if (gp.bot && phase == Phase.ROLL && ticks == 50) botJump();
     }
@@ -340,7 +344,50 @@ public final class Turn {
         remaining = steps;
         phase = Phase.MOVING;
         updateCounter();
+        Player p = p();
+        if (p != null && "self".equalsIgnoreCase(plugin.getConfig().getString("walk-mode", "self"))) {
+            selfWalk = true;
+            idleTicks = 0;
+            phase = Phase.WALKING;
+            Msg.title(p, "<acc><b>" + steps + " Felder", "<mut>Lauf los! <dim>(rückwärts geht nicht)", 30);
+            return;
+        }
         continueMoving(8L);
+    }
+
+    /** Selbst laufen: Feld unter den Füßen prüfen */
+    private void walkTick() {
+        Player p = p();
+        if (p == null) return;
+        Location l = p.getLocation();
+        if (counter != null && counter.isValid() && ticks % 2 == 0) counter.teleport(l.clone().add(0, 2.7, 0));
+        Field cur = board().field(gp.field);
+        Field f = board().fieldAt(l);
+        if (f != null && f.index != gp.field) {
+            boolean forward = false;
+            for (int n : cur.next()) if (n == f.index) forward = true;
+            if (forward) {
+                idleTicks = 0;
+                enterField(f.index, false);
+            } else {
+                p.teleport(cur.stand().setDirection(board().field(cur.next()[0]).stand().toVector().subtract(cur.stand().toVector())));
+                Msg.bar(p, "<bad>Falsche Richtung! <mut>Lauf vorwärts.");
+                p.playSound(l, Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
+            }
+            return;
+        }
+        // vom Weg abgekommen (eigene Maps ohne Wände)
+        if (l.getWorld() != cur.stand().getWorld() || l.distanceSquared(cur.stand()) > 30 * 30 || l.getY() < cur.y - 8) {
+            p.teleport(cur.stand());
+            return;
+        }
+        idleTicks++;
+        int idle = plugin.getConfig().getInt("walk-idle-seconds", 10) * 20;
+        if (idleTicks == idle - 60) Msg.bar(p, "<acc>Lauf weiter – sonst geht's automatisch!");
+        if (idleTicks >= idle) {
+            idleTicks = idle - 20; // danach jede Sekunde ein Feld
+            enterField(cur.next()[0], true);
+        }
     }
 
     private void continueMoving(long delay) {
@@ -363,6 +410,12 @@ public final class Turn {
         }
         int nextIndex = pendingNext >= 0 ? pendingNext : cur.next()[0];
         pendingNext = -1;
+        enterField(nextIndex, true);
+    }
+
+    /** Ein Feld weiter (teleport = automatisch gezogen, sonst selbst hingelaufen) */
+    private void enterField(int nextIndex, boolean teleport) {
+        Field cur = board().field(gp.field);
         Field f = board().field(nextIndex);
         if (f.shortcut && !cur.shortcut) gp.shortcuts++;
         gp.field = nextIndex;
@@ -371,8 +424,8 @@ public final class Turn {
         Location to = f.stand();
         to.setDirection(board().field(board().next(gp.field)).stand().toVector().subtract(to.toVector()));
         to.setPitch(gp.bot ? 0 : 15);
-        gp.teleport(to);
-        if (counter != null && counter.isValid()) counter.teleport(to.clone().add(0, 3.0, 0));
+        if (teleport) gp.teleport(to);
+        if (counter != null && counter.isValid()) counter.teleport((teleport ? to : gp.location()).clone().add(0, teleport ? 3.0 : 2.7, 0));
         updateCounter();
         plugin.cosmetics().trail(gp, to);
         for (Player o : game.audience())
@@ -380,9 +433,11 @@ public final class Turn {
 
         if (gp.field == board().starIndex()) {
             pause();
+            if (!teleport) gp.teleport(to);
             starPrompt();
         } else if (f.type == FieldType.SHOP) {
             pause();
+            if (!teleport) gp.teleport(to);
             shopPrompt();
         } else if (remaining <= 0) {
             pause();
@@ -401,6 +456,11 @@ public final class Turn {
         if (phase != Phase.PROMPT) return;
         if (remaining <= 0) {
             land();
+            return;
+        }
+        if (selfWalk && p() != null) {
+            idleTicks = 0;
+            phase = Phase.WALKING;
             return;
         }
         continueMoving(6L);

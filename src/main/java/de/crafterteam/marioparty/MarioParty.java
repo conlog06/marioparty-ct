@@ -1,5 +1,7 @@
 package de.crafterteam.marioparty;
 
+import de.crafterteam.marioparty.board.BoardEditor;
+import de.crafterteam.marioparty.board.BoardRegistry;
 import de.crafterteam.marioparty.bridge.LobbyBridge;
 import de.crafterteam.marioparty.bridge.Network;
 import de.crafterteam.marioparty.bridge.Placeholders;
@@ -38,6 +40,8 @@ public final class MarioParty extends JavaPlugin {
     private Progression progression;
     private Cosmetics cosmetics;
     private GameManager games;
+    private BoardRegistry boards;
+    private BoardEditor boardEditor;
     private Ranks ranks;
     private TabList tab;
     private Updater updater;
@@ -63,6 +67,9 @@ public final class MarioParty extends JavaPlugin {
         profiles.start();
         progression = new Progression(this);
         cosmetics = new Cosmetics(this);
+        boards = new BoardRegistry(this);
+        boards.load();
+        boardEditor = new BoardEditor(this);
         games = new GameManager(this);
         ranks = new Ranks(this);
         tab = new TabList(this);
@@ -137,6 +144,14 @@ public final class MarioParty extends JavaPlugin {
 
     public GameManager games() {
         return games;
+    }
+
+    public BoardRegistry boards() {
+        return boards;
+    }
+
+    public BoardEditor boardEditor() {
+        return boardEditor;
     }
 
     public Ranks ranks() {

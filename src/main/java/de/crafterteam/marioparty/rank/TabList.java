@@ -190,7 +190,7 @@ public final class TabList implements Listener {
         m.put("max_players", String.valueOf(g.maxPlayers()));
         m.put("round", String.valueOf(Math.max(1, Math.min(g.round(), Math.max(1, g.rounds())))));
         m.put("rounds", String.valueOf(g.state().lobby() ? g.leadingRounds() : g.rounds()));
-        m.put("board", g.board() != null ? g.board().map().display : g.leadingBoard().display);
+        m.put("board", g.board() != null ? g.board().display() : g.leadingBoard().display());
         GamePlayer turn = g.currentTurnPlayer();
         m.put("turn", turn == null ? "<dark_gray>–" : turn.tagName());
         m.put("stars", gp == null ? "0" : String.valueOf(gp.stars));

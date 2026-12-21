@@ -25,7 +25,7 @@ import java.util.Map;
 /** /mp – Spiele, Profil, Statistiken, Bestenliste, Kosmetik und Admin-Befehle */
 public final class PartyCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> ADMIN = List.of("start", "stop", "test", "setlobby", "resetlobby", "reload", "cosmetic", "update");
+    private static final List<String> ADMIN = List.of("start", "stop", "test", "setlobby", "resetlobby", "reload", "cosmetic", "update", "board");
     private static final List<String> TOP = List.of("wins", "stars", "games", "minigame-wins", "xp", "duels");
 
     private final MarioParty plugin;
@@ -87,7 +87,7 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
                 StringBuilder sb = new StringBuilder("<acc><b>Spiele</b>");
                 for (Game g : plugin.games().all())
                     sb.append("\n <dim>#").append(g.id() + 1).append(" <txt>").append(g.state().name()).append(" <mut>").append(g.humans())
-                            .append("/").append(g.maxPlayers()).append(g.board() != null ? " <dim>· " + g.board().map().display + " · Runde " + g.round() : "");
+                            .append("/").append(g.maxPlayers()).append(g.board() != null ? " <dim>· " + g.board().display() + " · Runde " + g.round() : "");
                 Msg.send(s, sb.toString());
             }
             case "join", "spectate" -> {
@@ -140,17 +140,26 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
             }
             case "reload" -> {
                 plugin.reloadConfig();
-                Msg.send(s, "<ok>Config neu geladen.");
+                plugin.boards().load();
+                Msg.send(s, "<ok>Config und Bretter neu geladen.");
             }
             case "update" -> Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> plugin.updater().check(s));
             case "cosmetic" -> cosmetic(s, args);
+            case "board" -> {
+                if (!(s instanceof Player p)) return true;
+                try {
+                    plugin.boardEditor().command(p, args);
+                } catch (NumberFormatException e) {
+                    Msg.send(s, "<bad>Ungültige Zahl.");
+                }
+            }
             default -> {
                 Msg.send(s, Msg.LOGO + " <dim>v" + plugin.getPluginMeta().getVersion());
                 Msg.send(s, "<txt>/mp join [nr] <dim>· <txt>/mp list <dim>· <txt>/mp profil <dim>· <txt>/mp shop <dim>· <txt>/mp stats [Spieler] "
                         + "<dim>· <txt>/mp top [wins|stars|games|minigame-wins|xp|duels] <dim>· <txt>/mp minigames");
                 if (s.hasPermission("marioparty.admin"))
                     Msg.send(s, "<txt>/mp start [nr] <dim>· <txt>/mp stop [nr] <dim>· <txt>/mp test <id> [nr] <dim>· <txt>/mp setlobby <dim>· "
-                            + "<txt>/mp resetlobby <dim>· <txt>/mp reload <dim>· <txt>/mp update <dim>· <txt>/mp cosmetic give <Spieler> <id>");
+                            + "<txt>/mp resetlobby <dim>· <txt>/mp reload <dim>· <txt>/mp update <dim>· <txt>/mp cosmetic give <Spieler> <id> <dim>· <txt>/mp board <dim>(Brett-Editor)");
             }
         }
         return true;
@@ -195,6 +204,15 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
             out.addAll(TOP);
         } else if (args.length == 2 && (a0.equals("join") || a0.equals("start") || a0.equals("stop"))) {
             for (Game g : plugin.games().all()) out.add(String.valueOf(g.id() + 1));
+        } else if (args.length == 2 && a0.equals("board")) {
+            for (String o : List.of("create", "edit", "list", "tp", "delete", "scan", "orient", "field", "type", "remove", "start", "link",
+                    "unlink", "name", "radius", "labels", "icon", "save", "cancel"))
+                if (o.startsWith(args[1].toLowerCase(Locale.ROOT))) out.add(o);
+        } else if (args.length == 3 && a0.equals("board") && (args[1].equalsIgnoreCase("edit") || args[1].equalsIgnoreCase("tp")
+                || args[1].equalsIgnoreCase("delete"))) {
+            out.addAll(plugin.boards().customs().keySet());
+        } else if (args.length == 3 && a0.equals("board") && (args[1].equalsIgnoreCase("field") || args[1].equalsIgnoreCase("type"))) {
+            for (var t : de.crafterteam.marioparty.board.FieldType.values()) out.add(t.name());
         } else if (args.length == 2 && a0.equals("cosmetic")) {
             out.addAll(List.of("give", "list"));
         } else if (args.length == 3 && a0.equals("cosmetic") || args.length == 2 && a0.equals("stats")) {

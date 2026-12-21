@@ -58,8 +58,8 @@ public final class GameListener implements Listener {
         return plugin.games();
     }
 
-    private static boolean partyWorld(World w) {
-        return w != null && PartyWorld.NAME.equals(w.getName());
+    private boolean partyWorld(World w) {
+        return plugin.boards().partyWorld(w);
     }
 
     /** Admins im Kreativmodus dürfen außerhalb eines Spiels bauen */
@@ -229,14 +229,16 @@ public final class GameListener implements Listener {
         Game g = games().of(p);
         GamePlayer gp = g == null ? null : g.player(p);
         // Aus der Welt gefallen → zurück
-        if (to.getY() < PartyWorld.Y - 12) {
+        double floor = g != null && g.board() != null && gp != null && !g.state().lobby() ? g.board().field(gp.field).y : PartyWorld.Y;
+        if (to.getY() < floor - 14) {
             if (g != null && g.board() != null && gp != null && !g.state().lobby()) p.teleport(g.standLocation(gp));
             else p.teleport(g != null ? g.waitingSpawn() : plugin.world().waitingSpawn(0));
             return;
         }
-        // Wer am Zug ist, bleibt auf seinem Feld (springen gegen den Würfel geht)
+        // Wer am Zug ist, bleibt auf seinem Feld (springen gegen den Würfel geht) – außer beim Selbst-Laufen
         Turn t = g == null ? null : g.turn();
-        if (t != null && gp != null && t.player() == gp && (from.getX() != to.getX() || from.getZ() != to.getZ())) {
+        if (t != null && gp != null && t.player() == gp && t.phase() != Turn.Phase.WALKING
+                && (from.getX() != to.getX() || from.getZ() != to.getZ())) {
             Location back = from.clone();
             back.setYaw(to.getYaw());
             back.setPitch(to.getPitch());
