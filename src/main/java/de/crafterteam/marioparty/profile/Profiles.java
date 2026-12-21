@@ -53,6 +53,11 @@ public final class Profiles {
 
     /** Im Login-Thread: Profil vorladen */
     public void preload(UUID id, String name) {
+        Profile cached = cache.get(id);
+        if (cached != null) {
+            cached.name = name;
+            return;
+        }
         try {
             Profile p = store.load(id);
             p.name = name;

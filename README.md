@@ -1,33 +1,35 @@
 # 🎲 Minecraft Party – CrafterTeam (Paper 26.3)
 
 Brettspiel-Modus wie Mario Party: Würfeln, über das Brett laufen, Münzen sammeln, **Sterne kaufen** – und nach jeder Runde ein **Minigame**.
-Alle CrafterTeam-Modi stecken als Mini-Version mit drin (Cookies, Zombies, HideAndSeek, MissileWars) plus klassische Party-Games.
-Eigene Menü-Texturen, Icons und Sounds über das mitgelieferte Resourcepack. Anbindung an LobbySystem und BungeeSystem.
+Alle CrafterTeam-Modi stecken als Mini-Version mit drin (Cookies, Zombies, HideAndSeek, MissileWars, BedWars, WorldEvolution) plus klassische Party-Games.
+Eigene Menü-Texturen, Icons, 3D-Hüte und Sounds über das mitgelieferte Resourcepack. Anbindung an LobbySystem, BungeeSystem, LuckPerms und PlaceholderAPI.
 
-**Download:** [Releases → latest](https://github.com/conlog06/marioparty-ct/releases/latest) (wird bei jedem Push auf `main` gebaut)
+**Download:** [Releases → latest](https://github.com/conlog06/marioparty-ct/releases/latest) (wird bei jedem Push auf `main` gebaut, der Server holt sich Updates selbst)
 
 ## Installation
 1. `MarioParty-x.jar` in `plugins/` des Party-Servers legen (Java 21+, Paper 26.3) und starten.
 2. Alles wird automatisch gebaut: Wartebereich, Spielbretter und Minigame-Arenen (Welt `marioparty`, leer/void).
 3. `resource-pack.host.public-address` (IP/Domain des Servers) eintragen – oder das Pack auf mc-packs.net hochladen und `resource-pack.url` + `sha1` setzen.
-4. Optional: eigener Wartebereich mit `/mp setlobby`, Lobby-Server in `network.lobby-server`.
+4. Optional: `games: 2` für zwei parallele Spiele, `mysql` für Profile in der Datenbank, eigener Wartebereich mit `/mp setlobby`.
 
 ## Ablauf
-1. **Wartebereich** – Figur (Farbe) wählen, über Brett und Rundenzahl (10/15/20) abstimmen. Start ab 2 Spielern (45 s, voll: 10 s).
-2. **Brett** wird gebaut, Reihenfolge ausgelost, alle starten mit 10 Münzen.
-3. **Zug:** Item aus der Tasche benutzen (optional) → Würfel (1–10, Animation über dem Kopf) → Feld für Feld laufen.
-   Beim Vorbeilaufen: **Stern** (20 Münzen) und **Shop**.
-4. **Nach jeder Runde ein Minigame** – Platz 1: 10 Münzen, Platz 2: 6, Platz 3: 4 …
+1. **Wartebereich** – Figur (Farbe) wählen, über Brett und Rundenzahl (10/15/20) abstimmen, Profil & Kosmetik-Shop. Start ab 2 Spielern – oder allein mit Bots.
+2. **Brett** wird gebaut, Reihenfolge ausgelost, alle starten mit 10 Münzen. Fehlende Plätze füllen **Bots** auf (bis `bots.fill-to`).
+3. **Zug:** Item aus der Tasche benutzen → **gegen den Würfelblock springen** (oder Rechtsklick) → Feld für Feld laufen.
+   An **Abzweigungen** wählst du Hauptweg oder Abkürzung. Beim Vorbeilaufen: **Stern** (20 Münzen) und **Shop**.
+4. **Nach jeder Runde ein Minigame** – vorher Vorschau mit Erklärung und **Bereit-Knopf**. Bei 4 Spielern manchmal **2 gegen 2**.
 5. **Letzte 5 Runden = Endspurt:** blaue/rote Felder zählen doppelt.
-6. **Ende:** 3 Bonussterne (Minigame-Star, Lauf-Star, Glückspilz-Star), dann Siegerehrung mit Feuerwerk.
-   Gewinner = meiste Sterne, bei Gleichstand meiste Münzen. Danach geht's zurück in den Wartebereich.
+6. **Ende:** 3 Bonussterne, Siegerehrung mit Siegestanz, Coins & XP – danach zurück in den Wartebereich.
 
-## Spielbretter
+## Spielbretter (alle mit Abkürzung)
 | Brett | Felder | Stil |
 |---|---|---|
-| Pilzwald | 32 | Gras, Bäume, Riesenpilze |
-| Wüstentempel | 28 | Sand, Kakteen, Sandsteinsäulen |
-| Eisgipfel | 28 | Schnee, Tannen, Eisspitzen |
+| Pilzwald | 32 + 1 | Gras, Bäume, Riesenpilze |
+| Wüstentempel | 28 + 3 | Sand, Kakteen, Sandsteinsäulen |
+| Eisgipfel | 28 + 5 | Schnee, Tannen, Eisspitzen |
+| Vulkaninsel | 28 + 3 | Schwarzstein, Basaltsäulen, Lavaseen |
+| Geisterschloss | 30 + 4 | Tote Bäume, Grabsteine, Seelenlaternen |
+| CrafterTeam-Stadt | 28 + 4 | Häuser, Laternen, Drachenstatuen |
 
 ## Felder
 | Feld | Wirkung |
@@ -36,8 +38,12 @@ Eigene Menü-Texturen, Icons und Sounds über das mitgelieferte Resourcepack. An
 | 🟥 Rot | −3 Münzen (Endspurt −6) |
 | 🟩 Ereignis `?` | Glücksrad: Münzregen, Pech, Platztausch, Spendabel, Geschenk, Sternensturm, Rückenwind, Robin Hood |
 | 🟧 Shop | Items kaufen (auch beim Vorbeilaufen) |
-| ⬛ Duell `⚔` | Gegner wählen, 1-gegen-1-Minigame um je 10 Münzen Einsatz |
+| ⬛ Duell `⚔` | Gegner wählen, 1-gegen-1-Minigame um je 10 Münzen (gegen Bots: Münzwurf) |
+| 🟪 Geist | Gratis 5–15 Münzen klauen – oder für 40 Münzen einen Stern |
+| 🟫 Drache | Feueratem, Sternenraub, Drachensteuer, Münzschmelze … oder selten Gnade |
 | ★ Stern | wandert nach jedem Kauf weiter |
+
+Abkürzungen sind schneller, bestehen aber vor allem aus Drachen-, Geister- und roten Feldern.
 
 ## Items (max. 3, eins pro Zug)
 | Item | Preis | Wirkung |
@@ -49,46 +55,72 @@ Eigene Menü-Texturen, Icons und Sounds über das mitgelieferte Resourcepack. An
 | Diebeshandschuh | 12 | bis zu 10 Münzen stehlen |
 | Warp-Röhre | 20 | direkt vor den Stern |
 
-## Minigames
-| Minigame | Typ | Duell |
-|---|---|---|
-| Spleef | Last Man Standing, Schaufel + Schneebälle | ✔ |
-| TNT-Run | 3 Ebenen, Boden verschwindet | |
-| Sumo | Rückstoß-Stock, Plattform schrumpft | ✔ |
-| Heiße Kartoffel | TNT per Schlag weitergeben | ✔ |
-| Parkour-Rennen | zufälliger Parcours mit Checkpoints | |
-| Farbenrausch | BlockParty – immer schneller | |
-| **Keksklicker** (Mini-Cookies) | 15 s klicken, Goldkekse +10 | ✔ |
-| **Zombie-Ansturm** (Mini-Zombies) | Wellen, Brutes, Tod = −3 | |
-| **Versteckspiel** (Mini-HideAndSeek) | Hider werden zu Blöcken | |
-| **Raketenregen** (Mini-MissileWars) | TNT-Raketen von der Seite und von oben | ✔ |
+## Minigames (16)
+| Minigame | Typ | Duell | 2v2 |
+|---|---|---|---|
+| Spleef | Last Man Standing, Schaufel + Schneebälle | ✔ | ✔ |
+| TNT-Run | 3 Ebenen, Boden verschwindet | | ✔ |
+| Sumo | Rückstoß-Stock, Plattform schrumpft | ✔ | ✔ |
+| Heiße Kartoffel | TNT per Schlag weitergeben | ✔ | |
+| Parkour-Rennen | zufälliger Parcours mit Checkpoints | | |
+| Farbenrausch | BlockParty – immer schneller | | ✔ |
+| Bogenschießen | Zielscheiben, Gold = +3 | ✔ | ✔ |
+| Elytra-Rennen | vom Turm durch Ringe ins Ziel | | |
+| Reise nach Jerusalem | Musik stoppt → Goldfeld finden | | |
+| Reaktionstest | wer klickt zuerst bei Grün? | ✔ | ✔ |
+| **Keksklicker** (Mini-Cookies) | 15 s klicken, Goldkekse +10 | ✔ | ✔ |
+| **Zombie-Ansturm** (Mini-Zombies) | Wellen, Brutes, Tod = −3 | | ✔ |
+| **Versteckspiel** (Mini-HideAndSeek) | Hider werden zu Blöcken | | |
+| **Raketenregen** (Mini-MissileWars) | TNT-Raketen von der Seite und von oben | ✔ | ✔ |
+| **Mini-BedWars** | Inseln, Betten, Brücken bauen | ✔ | |
+| **Schnell-Bau** (Mini-WorldEvolution) | 4×4-Muster nachbauen, 3 Runden | ✔ | |
 
-Einzelne Minigames lassen sich mit `disabled-minigames` in der Config abschalten.
+Einzelne Minigames lassen sich mit `disabled-minigames` abschalten.
+
+## Profil, Level & Kosmetik
+- **Level & XP:** Teilnahme 50, Sieg +100, je Stern +20, je Minigame-Sieg +15, je Duell +10 – ans LobbySystem gemeldet.
+- **12 Erfolge** (je 100 Coins + 50 XP) und **3 Tagesquests** pro Tag (je 75 Coins + 40 XP). Profil-Menü über den Kopf in der Hotbar oder `/mp profil`.
+- **Kosmetik-Shop** (Smaragd, `/mp shop`), bezahlt mit dem Lobby-Guthaben:
+  - **Hüte** (3D im Pack, ohne Pack Vanilla-Ersatz): Partyhut, Krone, Zylinder, Propellermütze, Kochmütze, Pilzkappe
+  - **Laufspuren:** Herzen, Noten, Flammen, Funken, Regenbogen, Wolken
+  - **Würfel:** Gold, Feuer, Eis, Regenbogen
+  - **Siegestänze** (bei Sternen & Sieg): Totem-Wirbel, Konfetti, Donnerschlag, Herzregen
+- Lobby-Kisten / Season-Pass: `mp cosmetic give {player} <id>` (Liste: `/mp cosmetic list`) oder Recht `marioparty.cosmetic.<id>`.
+- Profile in `plugins/MarioParty/players/*.json` oder MySQL-Tabelle `mp_profiles`.
+
+## Mehrere Spiele, Bots, Zuschauer
+- `games: N` – N Spiele gleichzeitig, jedes mit eigenem Wartebereich, Brett und Arena. Neue Spieler landen im vollsten Spiel mit Platz; `/mp join <nr>`, `/mp list`. Chat & Tab pro Spiel.
+- **Bots** würfeln, kaufen Sterne, nehmen Abkürzungen zum Stern, nutzen Items und fordern Duelle – im Minigame werden sie zufällig platziert.
+- **Zuschauer:** Die Kamera folgt automatisch dem Spieler am Zug (im Profil abschaltbar, Shift = frei fliegen).
 
 ## Befehle
 | Befehl | Recht |
 |---|---|
-| `/mp stats [Spieler]`, `/mp top [wins\|stars\|games\|minigame-wins]`, `/mp minigames` | – |
-| `/mp start` · `/mp stop` | `marioparty.admin` |
-| `/mp test <minigame>` – Minigame im Wartebereich testen | `marioparty.admin` |
-| `/mp setlobby` · `/mp resetlobby` · `/mp reload` | `marioparty.admin` |
+| `/mp join [nr]`, `/mp list`, `/mp profil`, `/mp shop`, `/mp stats [Spieler]`, `/mp top [wins\|stars\|games\|minigame-wins\|xp\|duels]`, `/mp minigames` | – |
+| `/mp start [nr]` · `/mp stop [nr]` | `marioparty.admin` |
+| `/mp test <minigame> [nr]` – Minigame im Wartebereich testen | `marioparty.admin` |
+| `/mp setlobby` · `/mp resetlobby` · `/mp reload` · `/mp update` | `marioparty.admin` |
+| `/mp cosmetic give <Spieler> <id>` · `/mp cosmetic list` | `marioparty.admin` |
 | Countdown auf 10 s beim Beitreten | `marioparty.vipstart` |
 
 ## Ränge, Tab-Liste & Chat
-- **Ränge** wie im ganzen Netzwerk: LuckPerms (Prefix, Suffix, Gewichtung, Meta `name-color`), sonst die `ranks.json` des LobbySystems bzw. dessen Standard-Ränge (Owner … Spieler, Rechte `lobbysystem.rank.*`). Einstellbar mit `ranks.source`.
-- **Tab-Liste:** Figurfarbe ■ + Rang-Prefix + Name in Rangfarbe + Clantag (BungeeSystem). Im Spiel dahinter ★ Sterne und ● Münzen, sortiert nach Platzierung; Zuschauer grau ganz unten. Im Wartebereich nach Rang sortiert.
-- **Header/Footer** für Wartebereich, Spiel und Zuschauer mit Platzhaltern wie `{round}`, `{board}`, `{turn}`, `{place}`, `{stars}`, `{coins}`, `{rank}`, `{ping}` – anpassbar unter `tablist.*`.
-- **Nametags** mit Rang-Prefix, im Spiel in Figurfarbe. **Chat** mit Figurfarbe, Rang-Prefix, Rangfarbe und Clantag (`chat.format`).
+- **Ränge** wie im ganzen Netzwerk: LuckPerms (Prefix, Suffix, Gewichtung, Meta `name-color`), sonst die `ranks.json` des LobbySystems bzw. dessen Standard-Ränge. Einstellbar mit `ranks.source`.
+- **Tab-Liste:** Figurfarbe ■ + Rang-Prefix + Name in Rangfarbe + Clantag (BungeeSystem). Im Spiel ★ Sterne und ● Münzen, sortiert nach Platzierung.
+- **Header/Footer** für Wartebereich, Spiel und Zuschauer mit Platzhaltern wie `{round}`, `{board}`, `{turn}`, `{place}`, `{stars}`, `{coins}`, `{rank}`, `{level}`, `{ping}` (`tablist.*`).
+- **Nametags** mit Rang-Prefix, im Spiel in Figurfarbe. **Chat** mit Figurfarbe, Rang und Clantag (`chat.format`).
+
+## PlaceholderAPI
+`%mp_wins%`, `%mp_games%`, `%mp_stars%`, `%mp_level%`, `%mp_xp%`, `%mp_minigame_wins%`, `%mp_duels%`, `%mp_achievements%` –
+im Spiel zusätzlich `%mp_state%`, `%mp_game%`, `%mp_round%`, `%mp_rounds%`, `%mp_board%`, `%mp_coins%`, `%mp_board_stars%`, `%mp_place%`, `%mp_players%`.
 
 ## Netzwerk
-- **LobbySystem** (gleicher Server, Modus `game`): Status WAITING/INGAME für Navigator & NPC, Coins/XP, Stats (`game: marioparty`).
-  Ohne LobbySystem landen Coins und Stats lokal in `stats.yml`.
-- **BungeeSystem:** „Zur Lobby“ per BungeeCord-Connect auf `network.lobby-server`. Freunde/Party/Ban laufen über den Proxy.
+- **LobbySystem** (gleicher Server, Modus `game`): Status WAITING/INGAME, Coins/XP/Level, Stats (`game: marioparty`) → `/setleaderboard marioparty_wins`.
+- **BungeeSystem:** „Zur Lobby“ auf `network.lobby-server`, Servername & Clantags über `crafterteam:bungee`.
 
 ## Resourcepack
 Gebaut mit `tools/build_pack.py` (Pillow, NumPy, ffmpeg) → `src/main/resources/marioparty-pack.zip`.
-- **GUI-Hintergründe** für Shop, Stern, Figur, Tasche, Abstimmung, Duell, Rangliste, Goldwürfel und Info (Font-Trick, `marioparty:gui`)
-- **22 Icons** (Würfel, Items, Stern, Münze, Tasche …) als Item-Modelle `marioparty:*`
+- **14 GUI-Hintergründe** (Font-Trick, `marioparty:gui`): Shop, Stern, Figur, Tasche, Abstimmung, Duell, Rangliste, Goldwürfel, Info, Abzweigung, Geist, Profil, Kosmetik, Minigame-Vorschau
+- **30 Icons** als Item-Modelle `marioparty:*`, **6 Hüte** als 3D-Modelle (custom_model_data auf Vanilla-Items)
 - **12 Sounds** (Würfel, Münzen, Stern, Schritte, Minigame-Jingles)
 
 Wer das Pack ablehnt, bekommt Vanilla-Menüs, Vanilla-Items und Vanilla-Sounds – nie fehlende Texturen.
