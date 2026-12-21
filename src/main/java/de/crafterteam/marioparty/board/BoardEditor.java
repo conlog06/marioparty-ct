@@ -55,7 +55,9 @@ public final class BoardEditor {
             + "\n <txt>/mp board create <id> [Name] <dim>– neues Brett in dieser Welt"
             + "\n <txt>/mp board edit <id> <dim>· <txt>/mp board list <dim>· <txt>/mp board tp <id> <dim>· <txt>/mp board delete <id>"
             + "\n <txt>/mp board scan [Radius] [Höhe] <dim>– Felder automatisch erkennen (Markierungsblöcke im/unter dem Boden)"
-            + "\n <txt>/mp board orient <dim>– auf dem Startfeld stehen, zum 2. Feld schauen → Laufrichtung festlegen"
+            + "\n <txt>/mp board auto <id> [Radius] [Höhe] <dim>– alles automatisch: aufs Startfeld stellen, fertig"
+            + "\n <txt>/mp board orient <dim>– auf dem Startfeld stehen, zum 2. Feld schauen → feste Laufrichtung"
+            + "\n <txt>/mp board free <dim>– freies Laufen (in beide Richtungen, nur zurück ist gesperrt)"
             + "\n <txt>/mp board field [Typ] <dim>– Feld unter dir setzen (wird mit dem letzten verbunden)"
             + "\n <txt>/mp board type <Typ> <dim>· <txt>/mp board remove <dim>· <txt>/mp board start <dim>– für das Feld unter dir"
             + "\n <txt>/mp board link <von> <nach> <dim>· <txt>/mp board unlink <von> <nach>"
@@ -138,6 +140,36 @@ public final class BoardEditor {
                     w = new org.bukkit.WorldCreator(name).createWorld();
                 }
                 if (w != null) p.teleport(w.getSpawnLocation());
+            }
+            case "auto" -> {
+                // Alles in einem: anlegen, Felder erkennen, frei laufbar machen, Startfeld = hier, speichern
+                if (args.length < 3) {
+                    Msg.send(p, "<bad>/mp board auto <id> [Radius] [Höhe] <dim>– auf das Startfeld stellen");
+                    return;
+                }
+                String id = args[2].toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]", "");
+                close(p);
+                s = new Session();
+                CustomBoard existing = plugin.boards().custom(id);
+                s.board = existing != null ? existing : new CustomBoard(id, p.getWorld().getName());
+                s.board.world = p.getWorld().getName();
+                sessions.put(p.getUniqueId(), s);
+                int r = args.length > 3 ? Math.max(10, Math.min(160, Integer.parseInt(args[3]))) : 115;
+                int h = args.length > 4 ? Math.max(3, Math.min(64, Integer.parseInt(args[4]))) : plugin.getConfig().getInt("board-scan.height", 25);
+                scan(p, s, r, h);
+                if (s.undirected == null || s.board.nodes.isEmpty()) return;
+                makeFree(s);
+                int st = here(p, s.board);
+                s.board.start = st >= 0 ? st : 0;
+                s.board.nodes.get(s.board.start).type = FieldType.START;
+                try {
+                    plugin.boards().save(s.board);
+                    Msg.send(p, "<ok>Brett <txt>" + s.board.display + "<ok> automatisch angelegt (" + s.board.nodes.size()
+                            + " Felder, freies Laufen) und gespeichert. <mut>Feinschliff: /mp board edit " + id);
+                } catch (Exception e) {
+                    Msg.send(p, "<bad>Speichern fehlgeschlagen: " + Msg.esc(String.valueOf(e.getMessage())));
+                }
+                show(p, s);
             }
             case "help" -> Msg.send(p, HELP);
             default -> {
@@ -223,6 +255,11 @@ public final class BoardEditor {
                 scan(p, s, r, h);
             }
             case "orient" -> orient(p, s);
+            case "free" -> {
+                if (s.undirected != null) makeFree(s);
+                else b.freeWalk = !b.freeWalk;
+                Msg.send(p, "<mut>Freies Laufen: " + (b.freeWalk ? "<ok>an" : "<bad>aus") + " <dim>(Verbindungen in beide Richtungen, nur das letzte Feld gesperrt)");
+            }
             case "save" -> {
                 String problem = b.problem();
                 if (s.undirected != null) problem = "erst /mp board orient (Laufrichtung) ausführen";
@@ -493,6 +530,17 @@ public final class BoardEditor {
         for (Set<Integer> a : adj.values()) if (a.isEmpty()) lonely++;
         Msg.send(p, "<ok>" + nodes.size() + " Felder erkannt" + (lonely > 0 ? " <bad>(" + lonely + " ohne Verbindung – ggf. /mp board remove)" : "")
                 + "<ok>. Jetzt aufs Startfeld stellen, zum nächsten Feld schauen und <txt>/mp board orient<ok>.");
+    }
+
+    /** Ungerichtete Scan-Verbindungen übernehmen: freies Laufen (nur das letzte Feld ist gesperrt) */
+    private static void makeFree(Session s) {
+        CustomBoard b = s.board;
+        for (int i = 0; i < b.nodes.size(); i++) {
+            b.nodes.get(i).next.clear();
+            b.nodes.get(i).next.addAll(s.undirected.getOrDefault(i, Set.of()));
+        }
+        b.freeWalk = true;
+        s.undirected = null;
     }
 
     // ── Laufrichtung ─────────────────────────────────────────────

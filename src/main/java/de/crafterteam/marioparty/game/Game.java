@@ -489,6 +489,7 @@ public final class Game {
         int start = plugin.getConfig().getInt("start-coins", 10);
         for (GamePlayer gp : players.values()) {
             gp.field = board.start();
+            gp.prevField = -1;
             gp.coins = start;
             gp.stars = 0;
             if (gp.bot) {
@@ -625,7 +626,9 @@ public final class Game {
 
     /** Spieler auf ein Feld setzen (Teleport + alle anderen auf dem Feld neu verteilen). */
     public void placeOn(GamePlayer gp, int field) {
-        gp.field = field >= 0 && field < board.size() ? field : Math.floorMod(field, board.size());
+        int target = field >= 0 && field < board.size() ? field : Math.floorMod(field, board.size());
+        if (target != gp.field) gp.prevField = -1;
+        gp.field = target;
         for (GamePlayer o : players.values()) {
             if (o.field != gp.field) continue;
             Player p = o.player();

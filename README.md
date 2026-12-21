@@ -45,6 +45,10 @@ Jede Map kann ein Brett werden – die Felder werden automatisch erkannt oder vo
 4. Korrigieren mit `field`, `type`, `remove`, `link`, `unlink`, `start` – jedes Feld zeigt im Editor Nummer, Typ und Nachfolger.
 5. `/mp board save` – das Brett erscheint in der Abstimmung (`plugins/MarioParty/boards/<id>.yml`).
 
+**Ganz automatisch:** aufs Startfeld stellen und `/mp board auto <id>` – erkennt alle Felder im Umkreis, schaltet **freies Laufen** ein
+(Wege in beide Richtungen, nur zurück aufs letzte Feld ist gesperrt – wie bei Voxel Party) und speichert. Teleporter zwischen Ebenen
+können in der Brett-Datei unter `teleports` eingetragen werden.
+
 Eigene Maps gibt es nur einmal: Läuft ein Spiel darauf, ist sie für parallele Spiele gesperrt.
 
 ## Felder

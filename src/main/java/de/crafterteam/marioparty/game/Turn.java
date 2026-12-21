@@ -47,7 +47,8 @@ public final class Turn {
     private BukkitTask task;
     /** Spieler läuft selbst (Cytooxien-Stil) statt automatisch zu ziehen */
     private boolean selfWalk;
-    private int idleTicks;
+    private int idleTicks, tpCooldown;
+    private Location tpLock;
 
     Turn(MarioParty plugin, Game game, GamePlayer gp) {
         this.plugin = plugin;
@@ -362,22 +363,38 @@ public final class Turn {
         Location l = p.getLocation();
         if (counter != null && counter.isValid() && ticks % 2 == 0) counter.teleport(l.clone().add(0, 2.7, 0));
         Field cur = board().field(gp.field);
+        if (tpCooldown > 0) tpCooldown--;
+        if (tpLock != null && (tpLock.getWorld() != l.getWorld() || tpLock.distanceSquared(l) > 2.5 * 2.5)) tpLock = null;
+        if (tpCooldown <= 0 && tpLock == null) {
+            Location tp = board().teleportAt(l);
+            if (tp != null) {
+                p.teleport(tp);
+                p.playSound(tp, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f);
+                tpCooldown = 20;
+                tpLock = tp;
+                idleTicks = 0;
+                return;
+            }
+        }
         Field f = board().fieldAt(l);
         if (f != null && f.index != gp.field) {
             boolean forward = false;
-            for (int n : cur.next()) if (n == f.index) forward = true;
+            if (board().free()) forward = f.index != gp.prevField;
+            else for (int n : cur.next()) if (n == f.index) forward = true;
             if (forward) {
                 idleTicks = 0;
                 enterField(f.index, false);
             } else {
-                p.teleport(cur.stand().setDirection(board().field(cur.next()[0]).stand().toVector().subtract(cur.stand().toVector())));
+                int ahead = board().forward(gp.field, gp.prevField)[0];
+                p.teleport(cur.stand().setDirection(board().field(ahead).stand().toVector().subtract(cur.stand().toVector())));
                 Msg.bar(p, "<bad>Falsche Richtung! <mut>Lauf vorwärts.");
                 p.playSound(l, Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
             }
             return;
         }
         // vom Weg abgekommen (eigene Maps ohne Wände)
-        if (l.getWorld() != cur.stand().getWorld() || l.distanceSquared(cur.stand()) > 30 * 30 || l.getY() < cur.y - 8) {
+        int maxAway = board().free() ? 90 : 30;
+        if (l.getWorld() != cur.stand().getWorld() || l.distanceSquared(cur.stand()) > maxAway * maxAway || l.getY() < cur.y - (board().free() ? 40 : 8)) {
             p.teleport(cur.stand());
             return;
         }
@@ -386,7 +403,7 @@ public final class Turn {
         if (idleTicks == idle - 60) Msg.bar(p, "<acc>Lauf weiter – sonst geht's automatisch!");
         if (idleTicks >= idle) {
             idleTicks = idle - 20; // danach jede Sekunde ein Feld
-            enterField(cur.next()[0], true);
+            enterField(bestForward(gp.field), true);
         }
     }
 
@@ -402,15 +419,30 @@ public final class Turn {
     private void step() {
         if (!gp.present() || phase != Phase.MOVING) return;
         Field cur = board().field(gp.field);
-        // Abzweigung: vor dem Schritt wählen
-        if (cur.junction() && pendingNext < 0) {
+        int[] options = board().forward(gp.field, gp.prevField);
+        // Abzweigung (gerichtetes Brett, Mensch): vor dem Schritt wählen
+        if (!board().free() && cur.junction() && pendingNext < 0) {
             pause();
             chooseBranch(cur);
             return;
         }
-        int nextIndex = pendingNext >= 0 ? pendingNext : cur.next()[0];
+        int nextIndex = pendingNext >= 0 ? pendingNext : options.length > 1 ? bestForward(gp.field) : options[0];
         pendingNext = -1;
         enterField(nextIndex, true);
+    }
+
+    /** Nächstes Feld Richtung Stern (für Bots und automatisches Weiterziehen) */
+    private int bestForward(int field) {
+        int[] options = board().forward(field, gp.prevField);
+        int best = options[0], bd = Integer.MAX_VALUE;
+        for (int o : options) {
+            int d = board().distance(o, board().starIndex());
+            if (d < bd) {
+                bd = d;
+                best = o;
+            }
+        }
+        return best;
     }
 
     /** Ein Feld weiter (teleport = automatisch gezogen, sonst selbst hingelaufen) */
@@ -418,6 +450,7 @@ public final class Turn {
         Field cur = board().field(gp.field);
         Field f = board().field(nextIndex);
         if (f.shortcut && !cur.shortcut) gp.shortcuts++;
+        gp.prevField = gp.field;
         gp.field = nextIndex;
         gp.steps++;
         remaining--;

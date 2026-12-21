@@ -205,7 +205,7 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
         } else if (args.length == 2 && (a0.equals("join") || a0.equals("start") || a0.equals("stop"))) {
             for (Game g : plugin.games().all()) out.add(String.valueOf(g.id() + 1));
         } else if (args.length == 2 && a0.equals("board")) {
-            for (String o : List.of("world", "create", "edit", "list", "tp", "delete", "scan", "orient", "field", "type", "remove", "start", "link",
+            for (String o : List.of("auto", "world", "create", "edit", "free", "list", "tp", "delete", "scan", "orient", "field", "type", "remove", "start", "link",
                     "unlink", "name", "radius", "labels", "icon", "save", "cancel"))
                 if (o.startsWith(args[1].toLowerCase(Locale.ROOT))) out.add(o);
         } else if (args.length == 3 && a0.equals("board") && (args[1].equalsIgnoreCase("edit") || args[1].equalsIgnoreCase("tp")

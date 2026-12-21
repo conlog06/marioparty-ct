@@ -36,6 +36,10 @@ public final class CustomBoard implements BoardDef {
     /** Feld-Beschriftungen anzeigen */
     public boolean labels = true;
     public int start;
+    /** Freies Laufen: Verbindungen gelten in beide Richtungen, nur das zuletzt besuchte Feld ist gesperrt (Voxel-Party-Stil) */
+    public boolean freeWalk;
+    /** Teleporter-Paare (x, y, z, x2, y2, z2) – z. B. Röhren/Leitern zwischen Ebenen */
+    public final List<double[]> teleports = new ArrayList<>();
     public final List<Node> nodes = new ArrayList<>();
 
     public CustomBoard(String id, String world) {
@@ -77,6 +81,7 @@ public final class CustomBoard implements BoardDef {
             for (int n : nodes.get(i).next) if (n < 0 || n >= nodes.size()) return "Feld #" + i + " zeigt auf ein fehlendes Feld";
         }
         if (start < 0 || start >= nodes.size()) return "kein Startfeld";
+        if (freeWalk) return null;
         return null;
     }
 
@@ -91,6 +96,13 @@ public final class CustomBoard implements BoardDef {
         b.radius = y.getDouble("field-radius", 1.6);
         b.labels = y.getBoolean("labels", true);
         b.start = y.getInt("start", 0);
+        b.freeWalk = y.getBoolean("free-walk", false);
+        for (Object o : y.getList("teleports", List.of())) {
+            if (!(o instanceof List<?> l) || l.size() < 6) continue;
+            double[] t = new double[6];
+            for (int i = 0; i < 6; i++) t[i] = Double.parseDouble(String.valueOf(l.get(i)));
+            b.teleports.add(t);
+        }
         List<?> list = y.getList("fields", List.of());
         for (Object o : list) {
             if (!(o instanceof java.util.Map<?, ?> m)) continue;
@@ -122,6 +134,14 @@ public final class CustomBoard implements BoardDef {
         y.set("field-radius", radius);
         y.set("labels", labels);
         y.set("start", start);
+        y.set("free-walk", freeWalk);
+        List<List<Double>> tps = new ArrayList<>();
+        for (double[] t : teleports) {
+            List<Double> l = new ArrayList<>();
+            for (double v : t) l.add(v);
+            tps.add(l);
+        }
+        y.set("teleports", tps);
         List<java.util.Map<String, Object>> list = new ArrayList<>();
         for (Node n : nodes) {
             java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();

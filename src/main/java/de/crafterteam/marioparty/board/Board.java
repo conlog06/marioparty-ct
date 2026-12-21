@@ -128,10 +128,47 @@ public final class Board {
             CustomBoard.Node n = custom.nodes.get(i);
             fields.add(new Field(i, n.x, n.y, n.z, n.type, false, new Location(world, n.x + 0.5, n.y, n.z + 0.5)));
         }
-        for (int i = 0; i < fields.size(); i++)
-            fields.get(i).next = custom.nodes.get(i).next.stream().mapToInt(Integer::intValue).toArray();
+        for (int i = 0; i < fields.size(); i++) {
+            Field f = fields.get(i);
+            f.free = custom.freeWalk;
+            java.util.Set<Integer> nx = new java.util.LinkedHashSet<>(custom.nodes.get(i).next);
+            if (custom.freeWalk) // Verbindungen in beide Richtungen
+                for (int j = 0; j < custom.nodes.size(); j++) if (custom.nodes.get(j).next.contains(i)) nx.add(j);
+            f.next = nx.stream().mapToInt(Integer::intValue).toArray();
+            if (f.next.length == 0) f.next = new int[]{i};
+        }
+        for (double[] t : custom.teleports)
+            teleports.add(new Location[]{new Location(world, t[0], t[1], t[2]), new Location(world, t[3], t[4], t[5])});
         loopSize = fields.size();
         start = custom.start;
+    }
+
+    private final List<Location[]> teleports = new ArrayList<>();
+
+    /** Freies Laufen (Verbindungen in beide Richtungen) */
+    public boolean free() {
+        return custom != null && custom.freeWalk;
+    }
+
+    /** Teleporter an dieser Stelle → Ziel (oder null) */
+    public Location teleportAt(Location l) {
+        for (Location[] t : teleports)
+            for (int i = 0; i < 2; i++)
+                if (t[i].getWorld() == l.getWorld() && t[i].distanceSquared(l) < 1.6 * 1.6) {
+                    Location to = t[1 - i].clone();
+                    to.setYaw(l.getYaw());
+                    to.setPitch(l.getPitch());
+                    return to;
+                }
+        return null;
+    }
+
+    /** Mögliche nächste Felder: gerichtet = next, frei = alle Nachbarn außer dem vorherigen */
+    public int[] forward(int field, int prev) {
+        int[] n = field(field).next;
+        if (!free() || prev < 0) return n;
+        int[] f = java.util.Arrays.stream(n).filter(v -> v != prev).toArray();
+        return f.length == 0 ? n : f;
     }
 
     public int size() {
@@ -629,7 +666,7 @@ public final class Board {
             t.setShadowed(true);
             t.setTransformation(new Transformation(new Vector3f(0, -0.28f, 0), new AxisAngle4f(), new Vector3f(2.2f), new AxisAngle4f()));
         }));
-        if (f.junction()) {
+        if (f.junction() && !free()) {
             track(world().spawn(f.stand().add(0, 2.6, 0), TextDisplay.class, t -> {
                 t.text(Msg.mm("<acc><b>⇄ Abzweigung"));
                 t.setBillboard(Display.Billboard.CENTER);

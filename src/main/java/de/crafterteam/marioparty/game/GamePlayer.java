@@ -23,6 +23,8 @@ public final class GamePlayer {
     ArmorStand body;
 
     public int field, coins, stars;
+    /** Zuletzt besuchtes Feld (freies Laufen: dahin darf man nicht zurück) */
+    public int prevField = -1;
     public final List<PartyItem> items = new ArrayList<>();
 
     /** Für Bonussterne, Erfolge & Quests */

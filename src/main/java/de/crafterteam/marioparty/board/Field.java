@@ -10,6 +10,8 @@ public final class Field {
     public FieldType type;
     final Location center;
     int[] next = new int[0];
+    /** Freies Laufen: next enthält alle Nachbarn */
+    boolean free;
 
     Field(int index, int x, int y, int z, FieldType type, boolean shortcut, Location center) {
         this.index = index;
@@ -31,6 +33,6 @@ public final class Field {
     }
 
     public boolean junction() {
-        return next.length > 1;
+        return next.length > (free ? 2 : 1);
     }
 }
