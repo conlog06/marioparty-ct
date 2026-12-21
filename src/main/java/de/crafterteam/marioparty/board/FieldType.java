@@ -9,7 +9,9 @@ public enum FieldType {
     RED("<#F87171>-3", "Rotes Feld", Material.RED_CONCRETE, Material.RED_TERRACOTTA),
     EVENT("<#4ADE80>?", "Ereignisfeld", Material.LIME_CONCRETE, Material.GREEN_CONCRETE),
     SHOP("<#FBBF24>Shop", "Shop", Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE),
-    DUEL("<#E879F9>⚔", "Duellfeld", Material.BLACK_CONCRETE, Material.MAGENTA_CONCRETE);
+    DUEL("<#E879F9>⚔", "Duellfeld", Material.BLACK_CONCRETE, Material.MAGENTA_CONCRETE),
+    GHOST("<#C4B5FD>Geist", "Geisterfeld", Material.PURPLE_CONCRETE, Material.WHITE_STAINED_GLASS),
+    DRAGON("<#DC2626>Drache", "Drachenfeld", Material.NETHER_BRICKS, Material.CRIMSON_NYLIUM);
 
     public final String label, display;
     public final Material outer, inner;

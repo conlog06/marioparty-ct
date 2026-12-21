@@ -1,15 +1,18 @@
 package de.crafterteam.marioparty.game;
 
+import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.minigame.MinigameRunner;
 import de.crafterteam.marioparty.util.Gui;
 import de.crafterteam.marioparty.util.Items;
+import de.crafterteam.marioparty.util.Msg;
 import de.crafterteam.marioparty.world.PartyWorld;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -21,6 +24,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -29,6 +33,8 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -48,8 +54,8 @@ public final class GameListener implements Listener {
         this.plugin = plugin;
     }
 
-    private Game game() {
-        return plugin.game();
+    private GameManager games() {
+        return plugin.games();
     }
 
     private static boolean partyWorld(World w) {
@@ -58,24 +64,33 @@ public final class GameListener implements Listener {
 
     /** Admins im Kreativmodus dürfen außerhalb eines Spiels bauen */
     private boolean admin(Player p) {
-        return p.getGameMode() == GameMode.CREATIVE && p.hasPermission("marioparty.admin") && game().player(p) == null;
+        return p.getGameMode() == GameMode.CREATIVE && p.hasPermission("marioparty.admin") && games().player(p) == null;
     }
 
     // ── Join / Quit ──────────────────────────────────────────────
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPreLogin(AsyncPlayerPreLoginEvent e) {
+        if (e.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED) plugin.profiles().preload(e.getUniqueId(), e.getName());
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent e) {
         e.joinMessage(null);
-        if (game().state() == null) return;
+        Player p = e.getPlayer();
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (e.getPlayer().isOnline() && plugin.world().world() != null) game().handleJoin(e.getPlayer());
+            if (!p.isOnline() || plugin.world().world() == null) return;
+            plugin.profiles().get(p.getUniqueId()).name = p.getName();
+            games().handleJoin(p);
+            plugin.progression().join(p);
         });
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         e.quitMessage(null);
-        game().handleQuit(e.getPlayer());
+        games().handleQuit(e.getPlayer());
+        plugin.profiles().unload(e.getPlayer().getUniqueId());
     }
 
     // ── Hotbar-Items ─────────────────────────────────────────────
@@ -83,12 +98,12 @@ public final class GameListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent e) {
         Player p = e.getPlayer();
-        MinigameRunner run = game().runnerOf(p);
+        MinigameRunner run = games().runnerOf(p);
         if (run != null) {
             if (run.running()) run.minigame().onInteract(p, e);
-            if (e.getAction() == Action.PHYSICAL || e.getClickedBlock() != null && !admin(p)) {
-                // Türen, Truhen, Druckplatten … nicht benutzen
-                if (e.getAction() != Action.LEFT_CLICK_BLOCK) e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+            if (e.getAction() == Action.PHYSICAL || e.getAction() == Action.RIGHT_CLICK_BLOCK && !admin(p)) {
+                // Türen, Truhen, Druckplatten … nicht benutzen (Blöcke setzen bleibt möglich)
+                e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             }
             return;
         }
@@ -105,7 +120,8 @@ public final class GameListener implements Listener {
     }
 
     private void use(Player p, String tag) {
-        Game g = game();
+        Game g = games().of(p);
+        if (g == null) return;
         GamePlayer gp = g.player(p);
         switch (tag) {
             case "figure" -> g.menus().figure(p);
@@ -114,21 +130,38 @@ public final class GameListener implements Listener {
             case "info" -> g.menus().info(p);
             case "bag" -> g.menus().bag(p);
             case "ranking" -> g.menus().ranking(p);
+            case "profile" -> plugin.progression().openProfile(p);
+            case "cosmetics" -> plugin.cosmetics().openShop(p);
             case "leave" -> {
-                if (!plugin.network().toLobby(p)) p.teleport(plugin.world().waitingSpawn());
+                if (!plugin.network().toLobby(p)) p.teleport(g.waitingSpawn());
             }
             case "dice" -> {
                 Turn t = g.turn();
                 if (t != null && gp != null && t.player() == gp) t.roll();
-                else if (gp != null) de.crafterteam.marioparty.util.Msg.bar(p, "<mut>Du bist gerade nicht am Zug.");
+                else if (gp != null) Msg.bar(p, "<mut>Du bist gerade nicht am Zug.");
             }
             default -> {
             }
         }
     }
 
+    /** Springen gegen den Würfelblock */
+    @EventHandler
+    public void onJump(PlayerJumpEvent e) {
+        Player p = e.getPlayer();
+        Game g = games().of(p);
+        if (g == null || g.turn() == null) return;
+        GamePlayer gp = g.player(p);
+        if (gp != null && g.turn().player() == gp && g.runnerOf(p) == null) g.turn().jump();
+    }
+
     @EventHandler
     public void onInteractEntity(PlayerInteractEntityEvent e) {
+        if (partyWorld(e.getPlayer().getWorld()) && !admin(e.getPlayer())) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onArmorStand(PlayerArmorStandManipulateEvent e) {
         if (partyWorld(e.getPlayer().getWorld()) && !admin(e.getPlayer())) e.setCancelled(true);
     }
 
@@ -142,13 +175,19 @@ public final class GameListener implements Listener {
             if (e.getClickedInventory() == e.getView().getTopInventory()) gui.click(p, e.getRawSlot());
             return;
         }
+        MinigameRunner run = games().runnerOf(p);
+        if (run != null && run.running() && p.getGameMode() == GameMode.SURVIVAL && e.getSlotType() != org.bukkit.event.inventory.InventoryType.SlotType.ARMOR)
+            return; // Minigames mit Inventar (BedWars, Schnell-Bau)
         if (partyWorld(p.getWorld()) && !admin(p)) e.setCancelled(true);
     }
 
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
-        if (e.getInventory().getHolder() instanceof Gui || e.getWhoClicked() instanceof Player p && partyWorld(p.getWorld()) && !admin(p))
+        if (e.getInventory().getHolder() instanceof Gui) {
             e.setCancelled(true);
+            return;
+        }
+        if (e.getWhoClicked() instanceof Player p && partyWorld(p.getWorld()) && !admin(p) && games().runnerOf(p) == null) e.setCancelled(true);
     }
 
     @EventHandler
@@ -174,10 +213,9 @@ public final class GameListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onMove(PlayerMoveEvent e) {
         Location from = e.getFrom(), to = e.getTo();
-        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ() && from.getY() == to.getY()
-                && Math.abs(from.getX() - to.getX()) < 0.01 && Math.abs(from.getZ() - to.getZ()) < 0.01) return;
+        if (from.getX() == to.getX() && from.getY() == to.getY() && from.getZ() == to.getZ()) return;
         Player p = e.getPlayer();
-        MinigameRunner run = game().runnerOf(p);
+        MinigameRunner run = games().runnerOf(p);
         if (run != null) {
             if (run.frozen(p) && (from.getX() != to.getX() || from.getZ() != to.getZ() || to.getY() > from.getY())) {
                 Location back = from.clone();
@@ -188,17 +226,17 @@ public final class GameListener implements Listener {
             return;
         }
         if (!partyWorld(p.getWorld()) || p.getGameMode() == GameMode.SPECTATOR || admin(p)) return;
+        Game g = games().of(p);
+        GamePlayer gp = g == null ? null : g.player(p);
         // Aus der Welt gefallen → zurück
         if (to.getY() < PartyWorld.Y - 12) {
-            GamePlayer gp = game().player(p);
-            if (game().board() != null && gp != null && !game().state().lobby()) p.teleport(game().standLocation(gp));
-            else p.teleport(plugin.world().waitingSpawn());
+            if (g != null && g.board() != null && gp != null && !g.state().lobby()) p.teleport(g.standLocation(gp));
+            else p.teleport(g != null ? g.waitingSpawn() : plugin.world().waitingSpawn(0));
+            return;
         }
-        // Wer am Zug ist, läuft nicht selbst herum
-        Turn t = game().turn();
-        GamePlayer gp = game().player(p);
-        if (t != null && gp != null && t.player() == gp && (from.getX() != to.getX() || from.getZ() != to.getZ())
-                && t.phase() != Turn.Phase.ROLL) {
+        // Wer am Zug ist, bleibt auf seinem Feld (springen gegen den Würfel geht)
+        Turn t = g == null ? null : g.turn();
+        if (t != null && gp != null && t.player() == gp && (from.getX() != to.getX() || from.getZ() != to.getZ())) {
             Location back = from.clone();
             back.setYaw(to.getYaw());
             back.setPitch(to.getPitch());
@@ -215,9 +253,18 @@ public final class GameListener implements Listener {
             return;
         }
         if (!partyWorld(p.getWorld())) return;
-        MinigameRunner run = game().runnerOf(p);
+        MinigameRunner run = games().runnerOf(p);
         if (run != null && run.running() && run.isAlive(p) && e.getCause() != EntityDamageEvent.DamageCause.FALL
                 && e.getCause() != EntityDamageEvent.DamageCause.VOID) {
+            // 2-gegen-2: kein Eigenbeschuss
+            if (e instanceof EntityDamageByEntityEvent ev) {
+                Entity d = ev.getDamager();
+                if (d instanceof Projectile pr && pr.getShooter() instanceof Player s) d = s;
+                if (d instanceof Player dp && dp != p && run.sameTeam(dp, p)) {
+                    e.setCancelled(true);
+                    return;
+                }
+            }
             run.minigame().onDamage(p, e);
             return;
         }
@@ -234,7 +281,7 @@ public final class GameListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onBreak(BlockBreakEvent e) {
         Player p = e.getPlayer();
-        MinigameRunner run = game().runnerOf(p);
+        MinigameRunner run = games().runnerOf(p);
         if (run != null) {
             if (!(run.running() && run.isAlive(p) && run.minigame().onBreak(p, e.getBlock()))) e.setCancelled(true);
             else e.setDropItems(false);
@@ -245,21 +292,28 @@ public final class GameListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlace(BlockPlaceEvent e) {
-        if (partyWorld(e.getPlayer().getWorld()) && !admin(e.getPlayer())) e.setCancelled(true);
+        Player p = e.getPlayer();
+        MinigameRunner run = games().runnerOf(p);
+        if (run != null) {
+            if (!(run.running() && run.isAlive(p) && run.minigame().onPlace(p, e.getBlockPlaced()))) e.setCancelled(true);
+            return;
+        }
+        if (partyWorld(p.getWorld()) && !admin(p)) e.setCancelled(true);
     }
 
     @EventHandler
     public void onExplode(EntityExplodeEvent e) {
         if (!partyWorld(e.getEntity().getWorld())) return;
-        MinigameRunner run = game().minigame();
-        if (run != null && run.running()) run.minigame().onExplode(e);
+        MinigameRunner run = games().runnerAt(e.getLocation());
+        if (run != null) run.minigame().onExplode(e);
         else e.blockList().clear();
     }
 
     @EventHandler
     public void onProjectile(ProjectileHitEvent e) {
-        MinigameRunner run = game().minigame();
-        if (run != null && run.running() && partyWorld(e.getEntity().getWorld())) run.minigame().onProjectileHit(e);
+        if (!partyWorld(e.getEntity().getWorld())) return;
+        MinigameRunner run = games().runnerAt(e.getEntity().getLocation());
+        if (run != null) run.minigame().onProjectileHit(e);
     }
 
     @EventHandler
@@ -267,8 +321,8 @@ public final class GameListener implements Listener {
         if (!partyWorld(e.getEntity().getWorld()) || e.getEntity() instanceof Player) return;
         e.getDrops().clear();
         e.setDroppedExp(0);
-        MinigameRunner run = game().minigame();
-        if (run != null && run.running()) run.minigame().onEntityDeath(e);
+        MinigameRunner run = games().runnerAt(e.getEntity().getLocation());
+        if (run != null) run.minigame().onEntityDeath(e);
     }
 
     @EventHandler

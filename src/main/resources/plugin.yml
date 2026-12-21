@@ -4,7 +4,9 @@ main: de.crafterteam.marioparty.MarioParty
 api-version: '26.3'
 author: Constantin
 description: Minecraft Party für das CrafterTeam-Netzwerk – Brettspiel mit Würfeln, Sternen, Shop und Minigames.
-softdepend: [LobbySystem, LuckPerms]
+softdepend: [LobbySystem, LuckPerms, PlaceholderAPI]
+libraries:
+  - com.mysql:mysql-connector-j:9.1.0
 commands:
   mp:
     description: Minecraft Party
@@ -16,3 +18,6 @@ permissions:
   marioparty.vipstart:
     description: Countdown auf 10 Sekunden verkürzen
     default: op
+  marioparty.cosmetic.*:
+    description: Alle Kosmetik ohne Kauf (einzeln z. B. marioparty.cosmetic.crown)
+    default: false

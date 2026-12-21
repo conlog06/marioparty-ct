@@ -3,7 +3,6 @@ package de.crafterteam.marioparty.rank;
 import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.game.Game;
 import de.crafterteam.marioparty.game.GamePlayer;
-import de.crafterteam.marioparty.game.GameState;
 import de.crafterteam.marioparty.util.Msg;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
@@ -56,23 +55,23 @@ public final class TabList implements Listener {
         return plugin.getConfig().getBoolean("tablist.enabled", true);
     }
 
-    private Game game() {
-        return plugin.game();
-    }
-
-    private boolean ingame() {
-        GameState s = game().state();
-        return !s.lobby();
+    private static boolean ingame(Game g) {
+        return g != null && !g.state().lobby();
     }
 
     public void updateAll() {
         if (!enabled()) return;
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
-        List<GamePlayer> ranking = ingame() ? game().ranking() : List.of();
-        for (Player p : online) tabName(p, ranking);
+        Map<Game, List<GamePlayer>> rankings = new HashMap<>();
+        for (Game g : plugin.games().all()) rankings.put(g, ingame(g) ? g.ranking() : List.of());
+        for (Player p : online) {
+            Game g = plugin.games().of(p);
+            tabName(p, g, g == null ? List.of() : rankings.get(g));
+        }
         for (Player viewer : online) {
             teams(viewer, online);
-            header(viewer, online.size(), ranking);
+            Game g = plugin.games().of(viewer);
+            header(viewer, g, online.size(), g == null ? List.of() : rankings.get(g));
         }
     }
 
@@ -85,13 +84,13 @@ public final class TabList implements Listener {
 
     // ── Tab-Name & Sortierung ────────────────────────────────────
 
-    private void tabName(Player p, List<GamePlayer> ranking) {
+    private void tabName(Player p, Game g, List<GamePlayer> ranking) {
         Rank rank = plugin.ranks().rank(p);
-        GamePlayer gp = game().player(p);
-        boolean spectator = gp == null || p.getGameMode() == GameMode.SPECTATOR && game().runnerOf(p) == null;
+        GamePlayer gp = g == null ? null : g.player(p);
+        boolean spectator = gp == null || p.getGameMode() == GameMode.SPECTATOR && g.runnerOf(p) == null;
         Component marker = Component.empty(), stats = Component.empty();
         int group;
-        if (ingame() && gp != null) {
+        if (ingame(g) && gp != null) {
             marker = Msg.mm(gp.color.tag() + "■ ");
             if (plugin.getConfig().getBoolean("tablist.show-stats-ingame", true))
                 stats = Msg.mm(" <star>★" + gp.stars + " <coin>●" + gp.coins);
@@ -104,11 +103,12 @@ public final class TabList implements Listener {
             marker = Msg.mm("<dim>◌ ");
             group = 0;
         }
-        NamedTextColor nameColor = spectator && ingame() ? NamedTextColor.DARK_GRAY : rank.color();
+        NamedTextColor nameColor = spectator && ingame(g) ? NamedTextColor.DARK_GRAY : rank.color();
         Component name = marker.append(rank.prefixComponent()).append(Component.text(p.getName(), nameColor))
                 .append(plugin.ranks().suffix(p)).append(stats);
         if (!name.equals(p.playerListName())) p.playerListName(name);
-        int order = group + (ingame() && gp != null ? 0 : 999 - Math.max(0, Math.min(999, rank.priority())));
+        if (g != null && plugin.games().all().size() > 1) group += (plugin.games().all().size() - g.id()) * 10000;
+        int order = group + (ingame(g) && gp != null ? 0 : 999 - Math.max(0, Math.min(999, rank.priority())));
         Integer before = lastOrder.put(p.getUniqueId(), order);
         if (before == null || before != order) p.setPlayerListOrder(order);
     }
@@ -118,10 +118,11 @@ public final class TabList implements Listener {
     private void teams(Player viewer, List<Player> online) {
         Scoreboard sb = viewer.getScoreboard();
         Map<String, String> done = assigned.computeIfAbsent(sb, k -> new HashMap<>());
-        boolean in = ingame();
         for (Player target : online) {
             Rank rank = plugin.ranks().rank(target);
-            GamePlayer gp = game().player(target);
+            Game tg = plugin.games().of(target);
+            boolean in = ingame(tg);
+            GamePlayer gp = tg == null ? null : tg.player(target);
             NamedTextColor color = in && gp != null ? NamedTextColor.nearestTo(gp.color.textColor()) : rank.color();
             Component prefix = rank.prefixComponent(), suffix = plugin.ranks().suffix(target);
             if (in && gp != null) prefix = Msg.mm(gp.color.tag() + "■ ").append(prefix);
@@ -151,12 +152,12 @@ public final class TabList implements Listener {
 
     // ── Header / Footer ──────────────────────────────────────────
 
-    private void header(Player p, int online, List<GamePlayer> ranking) {
-        GamePlayer gp = game().player(p);
-        String situation = !ingame() ? "waiting" : gp == null ? "spectator" : "ingame";
+    private void header(Player p, Game g, int online, List<GamePlayer> ranking) {
+        GamePlayer gp = g == null ? null : g.player(p);
+        String situation = !ingame(g) ? "waiting" : gp == null ? "spectator" : "ingame";
         String header = plugin.getConfig().getString("tablist.header", "\n<logo>\n<dark_gray>CrafterTeam-Netzwerk\n");
         String footer = plugin.getConfig().getString("tablist.footer-" + situation, "");
-        Map<String, String> ph = placeholders(p, gp, online, ranking);
+        Map<String, String> ph = placeholders(p, g == null ? plugin.games().get(0) : g, gp, online, ranking);
         header = apply(header, ph);
         footer = apply(footer, ph);
         String both = header + "\u0000" + footer;
@@ -165,16 +166,18 @@ public final class TabList implements Listener {
         p.sendPlayerListHeaderAndFooter(Msg.mm(header), Msg.mm(footer));
     }
 
-    private Map<String, String> placeholders(Player p, GamePlayer gp, int online, List<GamePlayer> ranking) {
-        Game g = game();
+    private Map<String, String> placeholders(Player p, Game g, GamePlayer gp, int online, List<GamePlayer> ranking) {
         Map<String, String> m = new HashMap<>();
         m.put("online", String.valueOf(online));
         m.put("max", String.valueOf(Bukkit.getMaxPlayers()));
         m.put("server", Msg.esc(plugin.network().serverName()));
         m.put("rank", Msg.esc(plugin.ranks().rank(p).name()));
         m.put("ping", String.valueOf(p.getPing()));
-        m.put("wins", String.valueOf(plugin.stats().get(p.getUniqueId(), "wins")));
-        m.put("games", String.valueOf(plugin.stats().get(p.getUniqueId(), "games")));
+        var pr = plugin.profiles().get(p.getUniqueId());
+        m.put("wins", String.valueOf(pr.wins));
+        m.put("games", String.valueOf(pr.games));
+        m.put("level", String.valueOf(de.crafterteam.marioparty.profile.Progression.level(pr.xp)));
+        m.put("game", String.valueOf(g.id() + 1));
         m.put("state", switch (g.state()) {
             case WAITING -> "<gray>Warten";
             case COUNTDOWN -> "<yellow>Startet";
@@ -183,7 +186,7 @@ public final class TabList implements Listener {
             case MINIGAME -> "<gold>Minigame";
             case ENDING -> "<red>Ende";
         });
-        m.put("players", String.valueOf(g.players().size()));
+        m.put("players", String.valueOf(g.humans()));
         m.put("max_players", String.valueOf(g.maxPlayers()));
         m.put("round", String.valueOf(Math.max(1, Math.min(g.round(), Math.max(1, g.rounds())))));
         m.put("rounds", String.valueOf(g.state().lobby() ? g.leadingRounds() : g.rounds()));
@@ -209,7 +212,10 @@ public final class TabList implements Listener {
     public void onChat(AsyncChatEvent e) {
         if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
         Player source = e.getPlayer();
-        GamePlayer gp = game().player(source);
+        Game sg = plugin.games().of(source);
+        if (plugin.games().all().size() > 1)
+            e.viewers().removeIf(v -> v instanceof Player vp && plugin.games().of(vp) != sg && !vp.hasPermission("marioparty.admin"));
+        GamePlayer gp = sg == null ? null : sg.player(source);
         String figure = gp != null && gp.color != null ? gp.color.tag() + "■ " : "";
         Component prefix = plugin.ranks().prefix(source), name = plugin.ranks().name(source), suffix = plugin.ranks().suffix(source);
         String format = plugin.getConfig().getString("chat.format", "{figure}{prefix}{name}{suffix}<dark_gray> » <white>");

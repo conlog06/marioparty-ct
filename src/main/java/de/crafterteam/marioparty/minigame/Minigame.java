@@ -89,6 +89,11 @@ public abstract class Minigame {
         return false;
     }
 
+    /** @return true = Setzen erlaubt */
+    public boolean onPlace(Player p, Block b) {
+        return false;
+    }
+
     public void onInteract(Player p, PlayerInteractEvent e) {
     }
 

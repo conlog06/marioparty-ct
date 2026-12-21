@@ -4,15 +4,20 @@ import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.board.Board;
 import de.crafterteam.marioparty.board.Field;
 import de.crafterteam.marioparty.board.FieldType;
+import de.crafterteam.marioparty.cosmetic.Cosmetics;
 import de.crafterteam.marioparty.util.Msg;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
@@ -20,11 +25,13 @@ import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Ein Zug: Items benutzen → würfeln (Animation über dem Kopf) → Feld für Feld laufen
- * (Stern & Shop beim Vorbeilaufen) → Feldeffekt.
+ * Ein Zug: Items benutzen → Würfelblock über dem Kopf anspringen (oder Rechtsklick) → Feld für Feld laufen
+ * (Abzweigung wählen, Stern & Shop beim Vorbeilaufen) → Feldeffekt. Bots spielen ihren Zug automatisch.
  */
 public final class Turn {
 
@@ -34,8 +41,9 @@ public final class Turn {
     private final Game game;
     private final GamePlayer gp;
     private Phase phase = Phase.ROLL;
-    private int timeout, remaining;
+    private int timeout, remaining, ticks;
     private TextDisplay counter;
+    private BlockDisplay diceBlock;
     private BukkitTask task;
 
     Turn(MarioParty plugin, Game game, GamePlayer gp) {
@@ -60,35 +68,124 @@ public final class Turn {
         return game.board();
     }
 
+    private Cosmetics.DiceStyle style() {
+        return plugin.cosmetics().diceStyle(gp);
+    }
+
     void start() {
         gp.resetTurn();
-        Player p = p();
-        if (p == null) {
+        if (!gp.present()) {
             finish();
             return;
         }
         timeout = plugin.getConfig().getInt("turn-timeout", 25);
-        p.teleport(game.standLocation(gp));
-        Hud.setDiceGlow(p, true);
-        p.getInventory().setHeldItemSlot(0);
-        Msg.title(p, "<acc><b>Du bist dran!", "<mut>Rechtsklick mit dem <txt>Würfel<mut> · Items in der Tasche", 50);
-        plugin.pack().playTo(p, p.getLocation(), "turn.start", Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1.2f);
-        for (Player o : game.online()) if (o != p) Msg.send(o, gp.tagName() + " <mut>ist am Zug.");
+        gp.teleport(game.standLocation(gp));
+        game.cameraFollow(gp);
+        spawnDiceBlock();
+        Player p = p();
+        if (p != null) {
+            Hud.setDiceGlow(p, true);
+            p.getInventory().setHeldItemSlot(0);
+            Msg.title(p, "<acc><b>Du bist dran!", "<mut>Spring gegen den Würfelblock <dim>(oder Rechtsklick)", 50);
+        }
+        for (Player o : game.audience()) {
+            plugin.pack().playTo(o, o.getLocation(), "turn.start", Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.2f);
+            if (o != p) Msg.bar(o, gp.tagName() + " <mut>ist am Zug.");
+        }
         game.hud().sidebarAll();
+    }
+
+    private Location blockSpot() {
+        Location l = gp.location();
+        return l == null ? null : l.clone().add(-0.35, gp.bot ? 2.35 : 2.55, -0.35);
+    }
+
+    private void spawnDiceBlock() {
+        Location at = blockSpot();
+        if (at == null) return;
+        at.setYaw(0);
+        at.setPitch(0);
+        Cosmetics.DiceStyle s = style();
+        diceBlock = at.getWorld().spawn(at, BlockDisplay.class, d -> {
+            d.setBlock(s.block().createBlockData());
+            d.setTeleportDuration(2);
+            d.setGlowing(true);
+            d.setGlowColorOverride(s.glow());
+            d.addScoreboardTag(Board.TAG);
+            d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(0.7f), new AxisAngle4f()));
+        });
+        counter = at.getWorld().spawn(at.clone().add(0.35, 1.0, 0.35), TextDisplay.class, t -> {
+            t.text(Msg.mm(s.text() + "<b>?"));
+            t.setBillboard(Display.Billboard.CENTER);
+            t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            t.setShadowed(true);
+            t.setTeleportDuration(3);
+            t.addScoreboardTag(Board.TAG);
+            t.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(2.6f), new AxisAngle4f()));
+        });
+    }
+
+    /** Jeden Tick (Bot-Steuerung, Würfelblock schweben lassen) */
+    void tick() {
+        ticks++;
+        if (phase == Phase.ROLL && diceBlock != null && diceBlock.isValid()) {
+            Location at = blockSpot();
+            if (at != null && ticks % 2 == 0) {
+                at.add(0, Math.sin(ticks / 6.0) * 0.08, 0);
+                at.setYaw(0);
+                at.setPitch(0);
+                diceBlock.teleport(at);
+                counter.teleport(at.clone().add(0.35, 1.0, 0.35));
+            }
+        }
+        if (gp.bot && phase == Phase.ROLL && ticks == 35) botBeforeRoll();
+        if (gp.bot && phase == Phase.ROLL && ticks == 50) botJump();
     }
 
     /** Jede Sekunde */
     void second() {
         Player p = p();
-        if (p == null) return;
-        if (phase == Phase.ROLL) {
-            timeout--;
-            Msg.bar(p, "<acc>Würfeln! <mut>Automatisch in <txt>" + timeout + "s");
-            if (timeout <= 0) {
-                p.closeInventory();
-                roll();
-            }
+        if (p == null || phase != Phase.ROLL) return;
+        timeout--;
+        Msg.bar(p, "<acc>Würfeln! <mut>Springen oder Rechtsklick · automatisch in <txt>" + timeout + "s");
+        if (timeout <= 0) {
+            p.closeInventory();
+            roll();
         }
+    }
+
+    /** Spieler springt (PlayerJumpEvent) → gegen den Würfelblock */
+    public void jump() {
+        if (phase == Phase.ROLL) roll();
+    }
+
+    // ── Bots ─────────────────────────────────────────────────────
+
+    private void botBeforeRoll() {
+        if (gp.items.isEmpty() || game.random().nextInt(100) >= 60) return;
+        int dist = board().distance(gp.field, board().starIndex());
+        PartyItem pick = null;
+        if (gp.items.contains(PartyItem.GOLDEN_DICE) && dist <= 10) pick = PartyItem.GOLDEN_DICE;
+        else if (gp.items.contains(PartyItem.WARP_PIPE) && dist > 12 && gp.coins >= plugin.getConfig().getInt("star-cost", 20))
+            pick = PartyItem.WARP_PIPE;
+        else if (gp.items.contains(PartyItem.THIEF_GLOVE)) pick = PartyItem.THIEF_GLOVE;
+        else for (PartyItem i : List.of(PartyItem.TRIPLE_DICE, PartyItem.DOUBLE_DICE, PartyItem.MUSHROOM))
+                if (gp.items.contains(i)) {
+                    pick = i;
+                    break;
+                }
+        if (pick != null) useItem(pick);
+    }
+
+    private void botJump() {
+        Location l = gp.location();
+        if (l == null) return;
+        gp.teleport(l.clone().add(0, 0.5, 0));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Location now = gp.location();
+            if (now != null) gp.teleport(now.clone().add(0, -0.5, 0));
+        }, 4L);
+        Bukkit.getScheduler().runTaskLater(plugin, this::roll, 3L);
     }
 
     // ── Items ────────────────────────────────────────────────────
@@ -97,20 +194,25 @@ public final class Turn {
         return phase == Phase.ROLL && !gp.itemUsed;
     }
 
-    /** Item aus der Tasche benutzen (vom Menü aufgerufen). */
+    /** Item aus der Tasche benutzen (Menü bzw. Bot). */
     public void useItem(PartyItem item) {
+        if (!canUseItem() || !gp.items.contains(item)) return;
         Player p = p();
-        if (p == null || !canUseItem() || !gp.items.contains(item)) return;
         switch (item) {
             case DOUBLE_DICE -> gp.diceCount = 2;
             case TRIPLE_DICE -> gp.diceCount = 3;
             case MUSHROOM -> gp.bonusSteps += 3;
             case GOLDEN_DICE -> {
+                if (gp.bot) {
+                    int dist = board().distance(gp.field, board().starIndex());
+                    consume(item);
+                    gp.fixedRoll = Math.max(1, Math.min(plugin.getConfig().getInt("dice-max", 10), dist));
+                    return;
+                }
                 game.menus().goldenDice(p, n -> {
-                    if (!canUseItem() || !gp.items.remove(item)) return;
-                    gp.itemUsed = true;
+                    if (!canUseItem() || !gp.items.contains(item)) return;
+                    consume(item);
                     gp.fixedRoll = n;
-                    announceItem(item);
                     roll();
                 });
                 return;
@@ -119,88 +221,108 @@ public final class Turn {
                 List<GamePlayer> targets = new ArrayList<>();
                 for (GamePlayer o : game.players().values()) if (o != gp && o.coins > 0) targets.add(o);
                 if (targets.isEmpty()) {
-                    Msg.send(p, "<bad>Niemand hat Münzen zum Stehlen.");
+                    if (p != null) Msg.send(p, "<bad>Niemand hat Münzen zum Stehlen.");
+                    return;
+                }
+                if (gp.bot) {
+                    targets.sort(Comparator.comparingInt((GamePlayer g) -> -g.coins));
+                    steal(item, targets.get(0));
                     return;
                 }
                 game.menus().pickPlayer(p, "Wen bestehlen?", targets, false, target -> {
-                    if (!canUseItem() || !gp.items.remove(item)) return;
-                    gp.itemUsed = true;
-                    int amount = Math.min(10, target.coins);
-                    game.addCoins(target, -amount);
-                    game.addCoins(gp, amount);
-                    announceItem(item);
-                    Msg.broadcast(game.online(), gp.tagName() + " <mut>stiehlt " + target.tagName() + " <coin>" + amount + " ●<mut>!");
+                    if (canUseItem() && gp.items.contains(item)) steal(item, target);
                 });
                 return;
             }
             case WARP_PIPE -> {
-                int target = board().starIndex() - 1;
-                game.placeOn(gp, target);
-                p.teleport(game.standLocation(gp));
-                p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation(), 60, 0.4, 1, 0.4, 0.5);
-                p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1.1f);
+                game.placeOn(gp, board().prev(board().starIndex()));
+                gp.teleport(game.standLocation(gp));
+                Location l = gp.location();
+                if (l != null) {
+                    l.getWorld().spawnParticle(Particle.PORTAL, l, 60, 0.4, 1, 0.4, 0.5);
+                    l.getWorld().playSound(l, Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1.1f);
+                }
+                if (counter != null) counter.remove();
+                if (diceBlock != null) diceBlock.remove();
+                spawnDiceBlock();
             }
         }
-        gp.items.remove(item);
-        gp.itemUsed = true;
-        announceItem(item);
-        game.hud().boardHotbar(p, gp);
-        Hud.setDiceGlow(p, true);
+        consume(item);
     }
 
-    private void announceItem(PartyItem item) {
-        Msg.broadcast(game.online(), gp.tagName() + " <mut>benutzt <ok>" + item.display + "<mut>.");
+    private void consume(PartyItem item) {
+        gp.items.remove(item);
+        gp.itemUsed = true;
+        game.broadcast(gp.tagName() + " <mut>benutzt <ok>" + item.display + "<mut>.");
+        Player p = p();
+        if (p != null) {
+            game.hud().boardHotbar(p, gp);
+            Hud.setDiceGlow(p, true);
+        }
+    }
+
+    private void steal(PartyItem item, GamePlayer target) {
+        consume(item);
+        int amount = Math.min(10, target.coins);
+        game.addCoins(target, -amount);
+        game.addCoins(gp, amount);
+        game.broadcast(gp.tagName() + " <mut>stiehlt " + target.tagName() + " <coin>" + amount + " ●<mut>!");
     }
 
     // ── Würfeln ──────────────────────────────────────────────────
 
-    /** Rechtsklick mit dem Würfel */
     public void roll() {
-        Player p = p();
-        if (p == null || phase != Phase.ROLL) return;
+        if (phase != Phase.ROLL || !gp.present()) return;
         phase = Phase.ROLLING;
-        Hud.setDiceGlow(p, false);
+        Player p = p();
+        if (p != null) Hud.setDiceGlow(p, false);
+        if (counter == null || !counter.isValid()) spawnDiceBlock();
         int dice = gp.diceCount;
         int max = Math.max(2, plugin.getConfig().getInt("dice-max", 10));
-        counter = p.getWorld().spawn(p.getLocation().add(0, 2.9, 0), TextDisplay.class, t -> {
-            t.setBillboard(Display.Billboard.CENTER);
-            t.setBackgroundColor(Color.fromARGB(150, 20, 20, 30));
-            t.setShadowed(true);
-            t.setTeleportDuration(5);
-            t.addScoreboardTag(Board.TAG);
-            t.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(3f), new AxisAngle4f()));
-        });
+        Cosmetics.DiceStyle s = style();
+        // Block "anstoßen"
+        if (diceBlock != null && diceBlock.isValid()) {
+            Location up = diceBlock.getLocation().add(0, 0.4, 0);
+            diceBlock.teleport(up);
+        }
         task = new BukkitRunnable() {
             int t, die, sum;
 
             @Override
             public void run() {
-                Player pl = p();
-                if (pl == null || !counter.isValid()) {
+                Location base = gp.location();
+                if (base == null || counter == null || !counter.isValid()) {
                     cancel();
                     return;
                 }
-                counter.teleport(pl.getLocation().add(0, 2.9, 0));
+                Location spot = blockSpot();
                 int local = t % 34;
                 if (local < 22) {
                     if (local % 2 == 0) {
-                        counter.text(Msg.mm("<txt><b>" + (1 + game.random().nextInt(max))));
-                        plugin.pack().playTo(pl, pl.getLocation(), "dice.roll", Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.6f);
+                        counter.text(Msg.mm(s.text() + "<b>" + (1 + game.random().nextInt(max))));
+                        for (Player o : game.audience())
+                            plugin.pack().playTo(o, base, "dice.roll", Sound.BLOCK_NOTE_BLOCK_HAT, 0.5f, 1.6f);
+                    }
+                    if (local == 4 && diceBlock != null && diceBlock.isValid() && spot != null) {
+                        spot.setYaw(0);
+                        spot.setPitch(0);
+                        diceBlock.teleport(spot);
                     }
                 } else if (local == 22) {
                     int v = gp.fixedRoll > 0 ? gp.fixedRoll : 1 + game.random().nextInt(max);
                     sum += v;
                     counter.text(Msg.mm("<acc><b>" + v));
-                    for (Player o : game.online())
-                        plugin.pack().playTo(o, pl.getLocation(), "dice.stop", Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.4f);
-                    pl.getWorld().spawnParticle(Particle.FIREWORK, counter.getLocation(), 15, 0.3, 0.3, 0.3, 0.05);
+                    for (Player o : game.audience())
+                        plugin.pack().playTo(o, base, "dice.stop", Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.4f);
+                    base.getWorld().spawnParticle(s.particle(), counter.getLocation(), 18, 0.3, 0.3, 0.3, 0.05);
                 } else if (local == 33) {
                     die++;
                     if (die >= dice) {
                         cancel();
+                        if (diceBlock != null) diceBlock.remove();
                         int total = sum + gp.bonusSteps;
                         String extra = gp.bonusSteps > 0 ? " <dim>(+" + gp.bonusSteps + ")" : "";
-                        Msg.broadcast(game.online(), gp.tagName() + " <mut>würfelt <acc><b>" + sum + "</b>" + extra + "<mut>.");
+                        game.broadcast(gp.tagName() + " <mut>würfelt <acc><b>" + sum + "</b>" + extra + "<mut>.");
                         move(total);
                         return;
                     }
@@ -212,11 +334,18 @@ public final class Turn {
 
     // ── Laufen ───────────────────────────────────────────────────
 
+    private int pendingNext = -1;
+
     private void move(int steps) {
         remaining = steps;
         phase = Phase.MOVING;
         updateCounter();
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::step, 8L, 6L);
+        continueMoving(8L);
+    }
+
+    private void continueMoving(long delay) {
+        phase = Phase.MOVING;
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::step, delay, 6L);
     }
 
     private void updateCounter() {
@@ -224,19 +353,29 @@ public final class Turn {
     }
 
     private void step() {
-        Player p = p();
-        if (p == null || phase != Phase.MOVING) return;
-        gp.field = (gp.field + 1) % board().size();
+        if (!gp.present() || phase != Phase.MOVING) return;
+        Field cur = board().field(gp.field);
+        // Abzweigung: vor dem Schritt wählen
+        if (cur.junction() && pendingNext < 0) {
+            pause();
+            chooseBranch(cur);
+            return;
+        }
+        int nextIndex = pendingNext >= 0 ? pendingNext : cur.next()[0];
+        pendingNext = -1;
+        Field f = board().field(nextIndex);
+        if (f.shortcut && !cur.shortcut) gp.shortcuts++;
+        gp.field = nextIndex;
         gp.steps++;
         remaining--;
-        Field f = board().field(gp.field);
         Location to = f.stand();
-        to.setDirection(board().field(gp.field + 1).stand().toVector().subtract(to.toVector()));
-        to.setPitch(15);
-        p.teleport(to);
-        if (counter != null && counter.isValid()) counter.teleport(to.clone().add(0, 2.9, 0));
+        to.setDirection(board().field(board().next(gp.field)).stand().toVector().subtract(to.toVector()));
+        to.setPitch(gp.bot ? 0 : 15);
+        gp.teleport(to);
+        if (counter != null && counter.isValid()) counter.teleport(to.clone().add(0, 3.0, 0));
         updateCounter();
-        for (Player o : game.online())
+        plugin.cosmetics().trail(gp, to);
+        for (Player o : game.audience())
             plugin.pack().playTo(o, to, "board.step", Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.6f, 1.2f + remaining * 0.04f);
 
         if (gp.field == board().starIndex()) {
@@ -257,55 +396,93 @@ public final class Turn {
         phase = Phase.PROMPT;
     }
 
-    /** Nach Stern/Shop weiterlaufen oder landen */
+    /** Nach Stern/Shop/Abzweigung weiterlaufen oder landen */
     private void resume() {
         if (phase != Phase.PROMPT) return;
         if (remaining <= 0) {
             land();
             return;
         }
-        phase = Phase.MOVING;
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::step, 6L, 6L);
+        continueMoving(6L);
     }
 
     private void promptTimeout() {
+        Phase before = phase;
+        int field = gp.field;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             Player p = p();
-            if (phase == Phase.PROMPT && p != null) p.closeInventory();
+            if (phase == before && gp.field == field && p != null) p.closeInventory();
         }, 20L * 15);
     }
 
-    private void starPrompt() {
-        Player p = p();
-        int cost = plugin.getConfig().getInt("star-cost", 20);
-        if (p == null) {
-            resume();
+    private void chooseBranch(Field cur) {
+        int a = cur.next()[0], b = cur.next()[1];
+        int star = board().starIndex();
+        int da = board().distance(a, star), db = board().distance(b, star);
+        if (gp.bot) {
+            pendingNext = db < da ? b : a;
+            Bukkit.getScheduler().runTaskLater(plugin, this::resume, 15L);
             return;
         }
+        Player p = p();
+        game.menus().branch(p, da, db, choice -> {
+            pendingNext = choice == 1 ? b : a;
+            if (choice == 1) game.broadcast(gp.tagName() + " <mut>nimmt die <acc>Abkürzung<mut>!");
+            resume();
+        });
+        promptTimeout();
+    }
+
+    private void starPrompt() {
+        int cost = plugin.getConfig().getInt("star-cost", 20);
+        Player p = p();
         if (gp.coins < cost) {
-            Msg.title(p, "<star>★", "<bad>Du brauchst " + cost + " Münzen für den Stern", 40);
-            p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+            if (p != null) {
+                Msg.title(p, "<star>★", "<bad>Du brauchst " + cost + " Münzen für den Stern", 40);
+                p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+            }
             Bukkit.getScheduler().runTaskLater(plugin, this::resume, 30L);
             return;
         }
+        if (gp.bot) {
+            buyStar(cost);
+            Bukkit.getScheduler().runTaskLater(plugin, this::resume, 50L);
+            return;
+        }
         game.menus().star(p, cost, buy -> {
-            if (buy && gp.coins >= cost) {
-                game.addCoins(gp, -cost);
-                game.giveStar(gp, "hat einen Stern gekauft!");
-                board().placeStar(java.util.Set.of(gp.field));
-                Msg.broadcast(game.online(), "<star>★ <mut>Der Stern ist weitergezogen!");
-            }
+            if (buy && gp.coins >= cost) buyStar(cost);
             Bukkit.getScheduler().runTaskLater(plugin, this::resume, buy ? 40L : 5L);
         });
         promptTimeout();
     }
 
+    private void buyStar(int cost) {
+        game.addCoins(gp, -cost);
+        gp.starsBought++;
+        game.giveStar(gp, "hat einen Stern gekauft!");
+        board().placeStar(Set.of(gp.field));
+        game.broadcast("<star>★ <mut>Der Stern ist weitergezogen!");
+    }
+
     private void shopPrompt() {
         Player p = p();
-        if (p == null || gp.items.size() >= GamePlayer.MAX_ITEMS || gp.coins < PartyItem.cheapest()) {
+        if (gp.items.size() >= GamePlayer.MAX_ITEMS || gp.coins < PartyItem.cheapest()) {
             if (p != null && remaining <= 0) Msg.send(p, "<mut>Shop: " + (gp.items.size() >= GamePlayer.MAX_ITEMS
                     ? "Deine Tasche ist voll." : "Du hast nicht genug Münzen."));
             resume();
+            return;
+        }
+        if (gp.bot) {
+            int keep = plugin.getConfig().getInt("star-cost", 20);
+            List<PartyItem> affordable = new ArrayList<>();
+            for (PartyItem i : PartyItem.values()) if (gp.coins - i.price >= keep || gp.stars > 2 && gp.coins >= i.price) affordable.add(i);
+            if (!affordable.isEmpty() && game.random().nextBoolean()) {
+                PartyItem i = affordable.get(game.random().nextInt(affordable.size()));
+                game.addCoins(gp, -i.price);
+                gp.items.add(i);
+                game.broadcast(gp.tagName() + " <mut>kauft <ok>" + i.display + "<mut>.");
+            }
+            Bukkit.getScheduler().runTaskLater(plugin, this::resume, 20L);
             return;
         }
         game.menus().shop(p, gp, this::resume);
@@ -315,16 +492,16 @@ public final class Turn {
     // ── Landen ───────────────────────────────────────────────────
 
     private void land() {
-        Player p = p();
         phase = Phase.LANDED;
         if (counter != null) counter.remove();
-        if (p == null) {
+        if (!gp.present()) {
             finish();
             return;
         }
         Field f = board().field(gp.field);
         game.placeOn(gp, gp.field);
         int mult = game.finalRounds() ? 2 : 1;
+        Player p = p();
         switch (f.type) {
             case BLUE -> {
                 game.addCoins(gp, 3 * mult);
@@ -338,19 +515,94 @@ public final class Turn {
                 gp.events++;
                 Events.run(plugin, game, gp, () -> later(20));
             }
+            case DRAGON -> {
+                gp.dragons++;
+                Events.dragon(plugin, game, gp, () -> later(20));
+            }
+            case GHOST -> ghost();
             case DUEL -> {
                 List<GamePlayer> others = new ArrayList<>();
-                for (GamePlayer o : game.players().values()) if (o != gp && o.player() != null) others.add(o);
+                for (GamePlayer o : game.players().values()) if (o != gp && o.present()) others.add(o);
                 if (others.isEmpty()) {
                     later(20);
                     return;
                 }
+                if (gp.bot) {
+                    // Bots fordern bevorzugt echte Spieler heraus
+                    others.sort(Comparator.comparing((GamePlayer o) -> o.bot));
+                    GamePlayer opp = others.get(game.random().nextInt(Math.max(1, (int) others.stream().filter(o -> !o.bot).count())));
+                    game.duel(gp, opp, () -> later(10));
+                    return;
+                }
                 Msg.title(p, "<#E879F9><b>⚔ Duell!", "<mut>Wähle deinen Gegner", 40);
-                game.menus().pickPlayer(p, "Duell – wähle deinen Gegner", others, true, opp ->
-                        game.duel(gp, opp, () -> later(10)));
+                game.menus().pickPlayer(p, "Duell – wähle deinen Gegner", others, true, opp -> game.duel(gp, opp, () -> later(10)));
             }
             default -> later(20);
         }
+    }
+
+    /** Geisterfeld: Münzen (gratis) oder einen Stern (40 Münzen) stehlen */
+    private void ghost() {
+        Location at = gp.location();
+        if (at != null) {
+            at.getWorld().spawnParticle(Particle.SOUL, at.clone().add(0, 1.5, 0), 40, 0.6, 0.8, 0.6, 0.02);
+            at.getWorld().playSound(at, Sound.ENTITY_VEX_CHARGE, 1f, 0.7f);
+            ItemDisplay ghost = at.getWorld().spawn(at.clone().add(0, 2.6, 0), ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(Material.GHAST_TEAR));
+                d.setBillboard(Display.Billboard.CENTER);
+                d.addScoreboardTag(Board.TAG);
+                d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(2.5f), new AxisAngle4f()));
+            });
+            Bukkit.getScheduler().runTaskLater(plugin, ghost::remove, 80L);
+        }
+        int starPrice = plugin.getConfig().getInt("ghost-star-cost", 40);
+        List<GamePlayer> withCoins = new ArrayList<>(), withStars = new ArrayList<>();
+        for (GamePlayer o : game.players().values()) {
+            if (o == gp) continue;
+            if (o.coins > 0) withCoins.add(o);
+            if (o.stars > 0) withStars.add(o);
+        }
+        boolean canStar = gp.coins >= starPrice && !withStars.isEmpty();
+        if (withCoins.isEmpty() && !canStar) {
+            game.broadcast("<#C4B5FD>Der Geist <mut>findet nichts zum Stehlen.");
+            later(30);
+            return;
+        }
+        if (gp.bot) {
+            if (canStar) ghostStar(withStars.stream().max(Comparator.comparingInt(o -> o.stars)).orElseThrow(), starPrice);
+            else ghostCoins(withCoins.stream().max(Comparator.comparingInt(o -> o.coins)).orElseThrow());
+            later(40);
+            return;
+        }
+        Player p = p();
+        Msg.title(p, "<#C4B5FD><b>Geisterfeld", "<mut>Der Geist stiehlt für dich!", 40);
+        game.menus().ghost(p, canStar, starPrice, choice -> {
+            if (choice == 2 && canStar)
+                game.menus().pickPlayer(p, "Wem den Stern stehlen?", withStars, true, t -> {
+                    ghostStar(t, starPrice);
+                    later(40);
+                });
+            else if (choice == 1 && !withCoins.isEmpty())
+                game.menus().pickPlayer(p, "Wem Münzen stehlen?", withCoins, true, t -> {
+                    ghostCoins(t);
+                    later(40);
+                });
+            else later(10);
+        });
+    }
+
+    private void ghostCoins(GamePlayer target) {
+        int amount = Math.min(target.coins, 5 + game.random().nextInt(11));
+        game.addCoins(target, -amount);
+        game.addCoins(gp, amount);
+        game.broadcast("<#C4B5FD>Der Geist <mut>stiehlt für " + gp.tagName() + " <coin>" + amount + " ● <mut>von " + target.tagName() + "<mut>!");
+    }
+
+    private void ghostStar(GamePlayer target, int price) {
+        if (target.stars <= 0 || gp.coins < price) return;
+        game.addCoins(gp, -price);
+        target.stars--;
+        game.giveStar(gp, "hat " + target.name + " einen Stern geklaut!");
     }
 
     private void later(long ticks) {
@@ -370,6 +622,7 @@ public final class Turn {
         if (task != null) task.cancel();
         task = null;
         if (counter != null && counter.isValid()) counter.remove();
+        if (diceBlock != null && diceBlock.isValid()) diceBlock.remove();
     }
 
     /** Spieler weg / Spiel vorbei */

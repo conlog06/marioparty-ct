@@ -1,26 +1,32 @@
 package de.crafterteam.marioparty.game;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Spielstand eines Spielers auf dem Brett. */
+/** Spielstand eines Spielers (oder Bots) auf dem Brett. */
 public final class GamePlayer {
 
     public static final int MAX_ITEMS = 3;
 
     public final UUID id;
     public final String name;
+    public final boolean bot;
     public PlayerColor color;
+    /** Figur eines Bots (Rüstungsständer) */
+    ArmorStand body;
 
     public int field, coins, stars;
     public final List<PartyItem> items = new ArrayList<>();
 
-    /** Für Bonussterne & Statistik */
-    public int minigameCoins, steps, events, minigameWins;
+    /** Für Bonussterne, Erfolge & Quests */
+    public int minigameCoins, steps, events, minigameWins, duelsWon, starsBought, shortcuts, dragons, maxCoins;
 
     // Zug-Modifikatoren (werden pro Zug zurückgesetzt)
     public int diceCount = 1, bonusSteps, fixedRoll;
@@ -29,10 +35,38 @@ public final class GamePlayer {
     public GamePlayer(Player p) {
         this.id = p.getUniqueId();
         this.name = p.getName();
+        this.bot = false;
     }
 
+    /** Bot */
+    public GamePlayer(String botName) {
+        this.id = UUID.randomUUID();
+        this.name = botName;
+        this.bot = true;
+    }
+
+    /** Online-Spieler (null bei Bots oder wenn offline) */
     public Player player() {
-        return Bukkit.getPlayer(id);
+        return bot ? null : Bukkit.getPlayer(id);
+    }
+
+    /** Spielt noch mit (online bzw. Bot) */
+    public boolean present() {
+        return bot || player() != null;
+    }
+
+    public Entity entity() {
+        return bot ? (body != null && body.isValid() ? body : null) : player();
+    }
+
+    public Location location() {
+        Entity e = entity();
+        return e == null ? null : e.getLocation();
+    }
+
+    public void teleport(Location l) {
+        Entity e = entity();
+        if (e != null) e.teleport(l);
     }
 
     public void resetTurn() {
@@ -44,6 +78,6 @@ public final class GamePlayer {
 
     /** Farbiger Name für Chat & Menüs */
     public String tagName() {
-        return (color == null ? "<txt>" : color.tag()) + name;
+        return (color == null ? "<txt>" : color.tag()) + name + (bot ? " <dim>[Bot]</dim>" : "");
     }
 }

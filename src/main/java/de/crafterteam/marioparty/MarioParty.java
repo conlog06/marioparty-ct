@@ -2,13 +2,17 @@ package de.crafterteam.marioparty;
 
 import de.crafterteam.marioparty.bridge.LobbyBridge;
 import de.crafterteam.marioparty.bridge.Network;
+import de.crafterteam.marioparty.bridge.Placeholders;
 import de.crafterteam.marioparty.command.PartyCommand;
-import de.crafterteam.marioparty.game.Game;
+import de.crafterteam.marioparty.cosmetic.Cosmetics;
 import de.crafterteam.marioparty.game.GameListener;
-import de.crafterteam.marioparty.game.Stats;
+import de.crafterteam.marioparty.game.GameManager;
 import de.crafterteam.marioparty.pack.ResourcePack;
+import de.crafterteam.marioparty.profile.Profiles;
+import de.crafterteam.marioparty.profile.Progression;
 import de.crafterteam.marioparty.rank.Ranks;
 import de.crafterteam.marioparty.rank.TabList;
+import de.crafterteam.marioparty.update.Updater;
 import de.crafterteam.marioparty.util.Items;
 import de.crafterteam.marioparty.world.Builder;
 import de.crafterteam.marioparty.world.PartyWorld;
@@ -18,8 +22,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Minecraft Party – Brettspiel mit Würfeln, Sternen, Shop, Duellen und Minigames
- * (klassische Party-Games + Mini-Versionen der CrafterTeam-Modi).
+ * Minecraft Party – Brettspiel mit Würfeln, Sternen, Shop, Duellen, Abzweigungen und Minigames
+ * (klassische Party-Games + Mini-Versionen der CrafterTeam-Modi). Mehrere Spiele parallel, Bots, Level, Kosmetik.
  */
 public final class MarioParty extends JavaPlugin {
 
@@ -30,10 +34,13 @@ public final class MarioParty extends JavaPlugin {
     private Network network;
     private PartyWorld world;
     private Builder builder;
-    private Stats stats;
-    private Game game;
+    private Profiles profiles;
+    private Progression progression;
+    private Cosmetics cosmetics;
+    private GameManager games;
     private Ranks ranks;
     private TabList tab;
+    private Updater updater;
 
     public static MarioParty get() {
         return instance;
@@ -52,10 +59,15 @@ public final class MarioParty extends JavaPlugin {
         network.start();
         builder = new Builder(this);
         world = new PartyWorld(this);
-        stats = new Stats(this);
-        game = new Game(this);
+        profiles = new Profiles(this);
+        profiles.start();
+        progression = new Progression(this);
+        cosmetics = new Cosmetics(this);
+        games = new GameManager(this);
         ranks = new Ranks(this);
         tab = new TabList(this);
+        updater = new Updater(this, getFile());
+        updater.start();
 
         getServer().getPluginManager().registerEvents(pack, this);
         getServer().getPluginManager().registerEvents(new GameListener(this), this);
@@ -74,15 +86,20 @@ public final class MarioParty extends JavaPlugin {
             lobby.init();
             ranks.start();
             tab.start();
-            game.init();
-            for (Player p : Bukkit.getOnlinePlayers()) game.handleJoin(p);
+            games.init();
+            if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) Placeholders.hook(this);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                games.handleJoin(p);
+                progression.join(p);
+            }
         });
     }
 
     @Override
     public void onDisable() {
-        if (game != null) game.shutdown();
-        if (stats != null) stats.save();
+        if (games != null) games.shutdown();
+        if (builder != null) builder.flush();
+        if (profiles != null) profiles.shutdown();
         if (pack != null) pack.stop();
     }
 
@@ -106,12 +123,20 @@ public final class MarioParty extends JavaPlugin {
         return builder;
     }
 
-    public Stats stats() {
-        return stats;
+    public Profiles profiles() {
+        return profiles;
     }
 
-    public Game game() {
-        return game;
+    public Progression progression() {
+        return progression;
+    }
+
+    public Cosmetics cosmetics() {
+        return cosmetics;
+    }
+
+    public GameManager games() {
+        return games;
     }
 
     public Ranks ranks() {
@@ -120,5 +145,9 @@ public final class MarioParty extends JavaPlugin {
 
     public TabList tab() {
         return tab;
+    }
+
+    public Updater updater() {
+        return updater;
     }
 }

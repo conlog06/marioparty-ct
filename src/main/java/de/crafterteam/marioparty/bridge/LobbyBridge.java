@@ -73,7 +73,7 @@ public final class LobbyBridge {
 
     /** WAITING, solange eine Arena Spieler aufnimmt, sonst INGAME. */
     private void updateState() {
-        boolean waiting = plugin.game().joinable();
+        boolean waiting = plugin.games().anyJoinable();
         String state = waiting ? "WAITING" : "INGAME";
         if (state.equals(lastState)) return;
         lastState = state;

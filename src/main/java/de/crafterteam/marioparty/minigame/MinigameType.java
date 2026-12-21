@@ -1,12 +1,18 @@
 package de.crafterteam.marioparty.minigame;
 
 import de.crafterteam.marioparty.MarioParty;
+import de.crafterteam.marioparty.minigame.games.Archery;
+import de.crafterteam.marioparty.minigame.games.BedWarsMini;
 import de.crafterteam.marioparty.minigame.games.ColorRush;
 import de.crafterteam.marioparty.minigame.games.CookieClicker;
+import de.crafterteam.marioparty.minigame.games.ElytraRace;
 import de.crafterteam.marioparty.minigame.games.HideAndSeekMini;
 import de.crafterteam.marioparty.minigame.games.HotPotato;
 import de.crafterteam.marioparty.minigame.games.MissileRain;
+import de.crafterteam.marioparty.minigame.games.MusicalChairs;
 import de.crafterteam.marioparty.minigame.games.Parkour;
+import de.crafterteam.marioparty.minigame.games.Reaction;
+import de.crafterteam.marioparty.minigame.games.SpeedBuild;
 import de.crafterteam.marioparty.minigame.games.Spleef;
 import de.crafterteam.marioparty.minigame.games.Sumo;
 import de.crafterteam.marioparty.minigame.games.TntRun;
@@ -19,49 +25,79 @@ import java.util.Locale;
 import java.util.Random;
 import java.util.function.Function;
 
-/** Alle Minigames. duel = auch als 1-gegen-1 auf dem Duellfeld spielbar. */
+/** Alle Minigames. duel = auch 1-gegen-1 auf dem Duellfeld, team = auch als 2-gegen-2 spielbar. */
 public enum MinigameType {
 
     // ── Klassische Party-Games ───────────────────────────────────
-    SPLEEF("spleef", "Spleef", "Grab den Boden weg!", Material.DIAMOND_SHOVEL, 2, true, Spleef::new,
-            "Mit der Schaufel Schnee abbauen, Schneebälle werfen – wer runterfällt, ist raus."),
-    TNTRUN("tntrun", "TNT-Run", "Bleib in Bewegung!", Material.TNT, 2, false, TntRun::new,
-            "Der Boden verschwindet unter deinen Füßen. Drei Ebenen – wer ganz unten durchfällt, ist raus."),
-    SUMO("sumo", "Sumo", "Schubs alle runter!", Material.STICK, 2, true, Sumo::new,
-            "Mit dem Rückstoß-Stock alle anderen von der Plattform schubsen."),
-    HOTPOTATO("hotpotato", "Heiße Kartoffel", "Gib sie weiter!", Material.BAKED_POTATO, 2, true, HotPotato::new,
-            "Wer die TNT-Kartoffel hat, gibt sie per Schlag weiter. Explodiert sie bei dir, bist du raus."),
-    PARKOUR("parkour", "Parkour-Rennen", "Wer ist zuerst oben?", Material.FEATHER, 1, false, Parkour::new,
-            "Spring über den Parcours zum Goldblock. Smaragde sind Checkpoints."),
-    COLORRUSH("colorrush", "Farbenrausch", "Stell dich auf die richtige Farbe!", Material.LIME_WOOL, 2, false, ColorRush::new,
-            "Eine Farbe wird angesagt – alle anderen Felder verschwinden. Immer schneller!"),
+    SPLEEF("spleef", "Spleef", "Grab den Boden weg!", Material.DIAMOND_SHOVEL, 2, true, true, Spleef::new,
+            "Mit der Schaufel Schnee abbauen, Schneebälle werfen – wer runterfällt, ist raus.",
+            "Linksklick: Schnee abbauen · Rechtsklick: Schneeball werfen"),
+    TNTRUN("tntrun", "TNT-Run", "Bleib in Bewegung!", Material.TNT, 2, false, true, TntRun::new,
+            "Der Boden verschwindet unter deinen Füßen. Drei Ebenen – wer ganz unten durchfällt, ist raus.",
+            "Einfach laufen und springen – nie stehen bleiben!"),
+    SUMO("sumo", "Sumo", "Schubs alle runter!", Material.STICK, 2, true, true, Sumo::new,
+            "Mit dem Rückstoß-Stock alle anderen von der Plattform schubsen. Die Plattform schrumpft.",
+            "Linksklick: schubsen"),
+    HOTPOTATO("hotpotato", "Heiße Kartoffel", "Gib sie weiter!", Material.BAKED_POTATO, 2, true, false, HotPotato::new,
+            "Wer die TNT-Kartoffel hat, gibt sie per Schlag weiter. Explodiert sie bei dir, bist du raus.",
+            "Linksklick auf einen Spieler: Kartoffel weitergeben"),
+    PARKOUR("parkour", "Parkour-Rennen", "Wer ist zuerst oben?", Material.FEATHER, 1, false, false, Parkour::new,
+            "Spring über den Parcours zum Goldblock. Smaragde sind Checkpoints.",
+            "Springen! Runterfallen = zurück zum Checkpoint"),
+    COLORRUSH("colorrush", "Farbenrausch", "Stell dich auf die richtige Farbe!", Material.LIME_WOOL, 2, false, true, ColorRush::new,
+            "Eine Farbe wird angesagt – alle anderen Felder verschwinden. Immer schneller!",
+            "Die Farbe steht in deiner Hotbar"),
+    ARCHERY("archery", "Bogenschießen", "Triff die Zielscheiben!", Material.BOW, 1, true, true, Archery::new,
+            "Zielscheiben tauchen an der Wand auf. Normale +1, goldene +3 – schnell sein!",
+            "Bogen spannen und loslassen · unendlich Pfeile"),
+    ELYTRA("elytra", "Elytra-Rennen", "Flieg durch die Ringe!", Material.ELYTRA, 1, false, false, ElytraRace::new,
+            "Spring vom Turm und gleite durch die Ringe bis ins Ziel. Jeder Ring zählt, das Ziel am meisten.",
+            "Im Fall Leertaste: gleiten · Rechtsklick Rakete: Boost"),
+    CHAIRS("chairs", "Reise nach Jerusalem", "Schnapp dir einen Platz!", Material.OAK_STAIRS, 3, false, false, MusicalChairs::new,
+            "Lauf im Kreis, solange die Musik spielt. Stoppt sie, stell dich auf ein goldenes Feld – einer bleibt übrig.",
+            "Bei Stille: auf ein freies Goldfeld stellen"),
+    REACTION("reaction", "Reaktionstest", "Wer ist am schnellsten?", Material.REDSTONE_LAMP, 1, true, true, Reaction::new,
+            "Warte, bis der Block grün wird – dann sofort klicken! Zu früh kostet einen Punkt.",
+            "Klicken, sobald GRÜN erscheint"),
 
     // ── Mini-Versionen der CrafterTeam-Modi ──────────────────────
-    COOKIES("cookies", "Keksklicker", "Klick so schnell du kannst!", Material.COOKIE, 1, true, CookieClicker::new,
-            "Mini-Cookies: 15 Sekunden lang so oft klicken wie möglich. Goldkekse geben Bonus!"),
-    ZOMBIES("zombies", "Zombie-Ansturm", "Überlebe die Horde!", Material.ZOMBIE_HEAD, 1, false, ZombieRush::new,
-            "Mini-Zombies: Besiege so viele Zombies wie möglich. Stirbst du, verlierst du Punkte."),
-    HIDEANDSEEK("hideandseek", "Versteckspiel", "Werde zum Block!", Material.BOOKSHELF, 2, false, HideAndSeekMini::new,
-            "Mini-HideAndSeek: Hider werden zu Blöcken, der Sucher hat 60 Sekunden."),
-    MISSILES("missiles", "Raketenregen", "Weich den Raketen aus!", Material.FIREWORK_ROCKET, 2, true, MissileRain::new,
-            "Mini-MissileWars: TNT-Raketen schlagen in die Plattform ein – wer runterfällt, ist raus.");
+    COOKIES("cookies", "Keksklicker", "Klick so schnell du kannst!", Material.COOKIE, 1, true, true, CookieClicker::new,
+            "Mini-Cookies: 15 Sekunden lang so oft klicken wie möglich. Goldkekse geben Bonus!",
+            "Klicken, klicken, klicken"),
+    ZOMBIES("zombies", "Zombie-Ansturm", "Überlebe die Horde!", Material.ZOMBIE_HEAD, 1, false, true, ZombieRush::new,
+            "Mini-Zombies: Besiege so viele Zombies wie möglich. Stirbst du, verlierst du Punkte.",
+            "Linksklick: angreifen"),
+    HIDEANDSEEK("hideandseek", "Versteckspiel", "Werde zum Block!", Material.BOOKSHELF, 2, false, false, HideAndSeekMini::new,
+            "Mini-HideAndSeek: Hider werden zu Blöcken, der Sucher hat 60 Sekunden.",
+            "Hider: still stehen · Sucher: Blöcke schlagen"),
+    MISSILES("missiles", "Raketenregen", "Weich den Raketen aus!", Material.FIREWORK_ROCKET, 2, true, true, MissileRain::new,
+            "Mini-MissileWars: TNT-Raketen schlagen in die Plattform ein – wer runterfällt, ist raus.",
+            "Ausweichen!"),
+    BEDWARS("bedwars", "Mini-BedWars", "Zerstör die Betten!", Material.RED_BED, 2, true, false, BedWarsMini::new,
+            "Jeder hat eine Insel mit Bett. Brücken bauen, Betten zerstören – ohne Bett gibt es kein Comeback.",
+            "Wolle bauen · Schwert & Schere · Betten abbauen"),
+    SPEEDBUILD("speedbuild", "Schnell-Bau", "Bau es nach!", Material.BRICKS, 1, true, false, SpeedBuild::new,
+            "Mini-WorldEvolution: Bau die Vorlage auf deiner Plattform so schnell wie möglich nach.",
+            "Blöcke aus der Hotbar setzen · Linksklick: abbauen");
 
-    public final String id, display, tagline, description;
+    public final String id, display, tagline, description, controls;
     public final Material icon;
     public final int minPlayers;
-    public final boolean duel;
+    public final boolean duel, team;
     private final Function<MinigameRunner, Minigame> factory;
 
-    MinigameType(String id, String display, String tagline, Material icon, int minPlayers, boolean duel,
-                 Function<MinigameRunner, Minigame> factory, String description) {
+    MinigameType(String id, String display, String tagline, Material icon, int minPlayers, boolean duel, boolean team,
+                 Function<MinigameRunner, Minigame> factory, String description, String controls) {
         this.id = id;
         this.display = display;
         this.tagline = tagline;
         this.icon = icon;
         this.minPlayers = minPlayers;
         this.duel = duel;
+        this.team = team;
         this.factory = factory;
         this.description = description;
+        this.controls = controls;
     }
 
     Minigame create(MinigameRunner run) {
@@ -74,12 +110,12 @@ public enum MinigameType {
     }
 
     /** Zufälliges passendes Minigame, kürzlich gespielte möglichst vermeiden */
-    public static MinigameType pick(MarioParty plugin, int players, boolean duel, List<MinigameType> recent, Random random) {
+    public static MinigameType pick(MarioParty plugin, int players, boolean duel, boolean team, List<MinigameType> recent, Random random) {
         List<String> disabled = new ArrayList<>();
         for (String s : plugin.getConfig().getStringList("disabled-minigames")) disabled.add(s.toLowerCase(Locale.ROOT));
         List<MinigameType> options = new ArrayList<>();
         for (MinigameType t : values()) {
-            if (disabled.contains(t.id) || players < t.minPlayers || duel && !t.duel) continue;
+            if (disabled.contains(t.id) || players < t.minPlayers || duel && !t.duel || team && !t.team) continue;
             options.add(t);
         }
         if (options.isEmpty()) return null;

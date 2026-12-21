@@ -13,11 +13,17 @@ import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
@@ -26,6 +32,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -34,17 +41,22 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Ein Spiel pro Server: Wartebereich → Brett bauen → Runden (Züge aller Spieler, danach ein Minigame) → Ende mit Bonussternen.
+ * Ein Spiel: Wartebereich → Brett bauen → Runden (Züge aller Spieler, danach ein Minigame) → Ende mit Bonussternen.
+ * Mehrere Spiele laufen parallel (siehe {@link GameManager}); Bots füllen leere Plätze auf.
  */
 public final class Game {
 
+    private static final String[] BOT_NAMES = {"Pixel", "Blocki", "Kekso", "Würfelino", "Sternchen", "Creepy", "Glitzer", "Turbo"};
+
     private final MarioParty plugin;
+    private final int id;
     private final Hud hud;
     private final Menus menus;
     private final Random random = new Random();
 
     private GameState state = GameState.WAITING;
     private final Map<UUID, GamePlayer> players = new LinkedHashMap<>();
+    private final Set<UUID> spectators = new LinkedHashSet<>();
     private final List<UUID> order = new ArrayList<>();
     private final Map<UUID, BoardMap> boardVotes = new HashMap<>();
     private final Map<UUID, Integer> roundVotes = new HashMap<>();
@@ -56,13 +68,22 @@ public final class Game {
     private int round, rounds, turnIndex, countdown, ticks;
     private BukkitTask task;
 
-    public Game(MarioParty plugin) {
+    public Game(MarioParty plugin, int id) {
         this.plugin = plugin;
+        this.id = id;
         this.hud = new Hud(plugin, this);
         this.menus = new Menus(plugin, this);
     }
 
     // ── Zugriff ──────────────────────────────────────────────────
+
+    public int id() {
+        return id;
+    }
+
+    public MarioParty plugin() {
+        return plugin;
+    }
 
     public GameState state() {
         return state;
@@ -86,6 +107,16 @@ public final class Game {
 
     public GamePlayer player(Player p) {
         return players.get(p.getUniqueId());
+    }
+
+    public boolean spectating(Player p) {
+        return spectators.contains(p.getUniqueId());
+    }
+
+    public int humans() {
+        int n = 0;
+        for (GamePlayer gp : players.values()) if (!gp.bot) n++;
+        return n;
     }
 
     public int round() {
@@ -112,9 +143,13 @@ public final class Game {
         return state.lobby() && players.size() < maxPlayers();
     }
 
+    public Location waitingSpawn() {
+        return plugin.world().waitingSpawn(id);
+    }
+
     /** Letzte Runden: blaue/rote Felder doppelt */
     public boolean finalRounds() {
-        return state != GameState.WAITING && rounds > 0 && round > rounds - plugin.getConfig().getInt("final-rounds", 5);
+        return !state.lobby() && rounds > 0 && round > rounds - plugin.getConfig().getInt("final-rounds", 5);
     }
 
     public Turn turn() {
@@ -134,6 +169,7 @@ public final class Game {
         return minigame != null && minigame.contains(p) ? minigame : null;
     }
 
+    /** Mitspieler (ohne Bots, ohne Zuschauer) */
     public List<Player> online() {
         List<Player> l = new ArrayList<>();
         for (GamePlayer gp : players.values()) {
@@ -143,6 +179,20 @@ public final class Game {
         return l;
     }
 
+    /** Mitspieler + Zuschauer – für Nachrichten, Seitenleiste, Titel */
+    public List<Player> audience() {
+        List<Player> l = online();
+        for (UUID u : spectators) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) l.add(p);
+        }
+        return l;
+    }
+
+    public void broadcast(String text) {
+        Msg.broadcast(audience(), text);
+    }
+
     /** Platzierung: Sterne, dann Münzen */
     public List<GamePlayer> ranking() {
         List<GamePlayer> l = new ArrayList<>(players.values());
@@ -150,10 +200,16 @@ public final class Game {
         return l;
     }
 
+    public Random random() {
+        return random;
+    }
+
     // ── Lebenszyklus ─────────────────────────────────────────────
 
     public void init() {
-        Board.wipeEntities(plugin.world().world());
+        plugin.world().buildWaitingArea(id);
+        Location o = plugin.world().boardOrigin(id);
+        Board.wipeEntities(o.getWorld(), o.getBlockX(), o.getBlockZ());
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
@@ -162,27 +218,35 @@ public final class Game {
         if (turn != null) turn.abort();
         if (minigame != null) minigame.abort();
         if (board != null) board.clear();
-        plugin.builder().flush();
+        removeBots();
     }
 
     private void tick() {
         ticks++;
         if (board != null && (state == GameState.BOARD || state == GameState.ENDING) && ticks % 2 == 0) board.tick(ticks);
+        if (turn != null) turn.tick();
         if (ticks % 20 == 0) second();
+    }
+
+    private boolean canStart() {
+        int humans = humans();
+        if (humans >= minPlayers()) return true;
+        return humans >= 1 && plugin.getConfig().getBoolean("bots.enabled", true) && plugin.getConfig().getBoolean("bots.solo-start", true);
     }
 
     private void second() {
         switch (state) {
             case WAITING -> {
-                if (players.size() >= minPlayers()) {
+                if (canStart()) {
                     state = GameState.COUNTDOWN;
-                    countdown = plugin.getConfig().getInt("countdown", 45);
+                    countdown = humans() >= minPlayers() ? plugin.getConfig().getInt("countdown", 45)
+                            : plugin.getConfig().getInt("bots.solo-countdown", 30);
                 }
             }
             case COUNTDOWN -> {
-                if (players.size() < minPlayers()) {
+                if (!canStart()) {
                     state = GameState.WAITING;
-                    Msg.broadcast(online(), "<bad>Zu wenige Spieler – Countdown abgebrochen.");
+                    broadcast("<bad>Zu wenige Spieler – Countdown abgebrochen.");
                     for (Player p : online()) p.setLevel(0);
                     break;
                 }
@@ -209,60 +273,77 @@ public final class Game {
 
     // ── Join / Quit ──────────────────────────────────────────────
 
-    public void handleJoin(Player p) {
-        plugin.pack().send(p);
-        if (joinable()) join(p);
-        else spectate(p);
-    }
-
-    private void join(Player p) {
+    void join(Player p) {
+        spectators.remove(p.getUniqueId());
         GamePlayer gp = new GamePlayer(p);
-        gp.color = freeColor(null);
+        gp.color = freeColor(plugin.profiles().favoriteColor(p.getUniqueId()));
         players.put(p.getUniqueId(), gp);
         Hud.reset(p, GameMode.ADVENTURE);
-        p.teleport(plugin.world().waitingSpawn());
+        p.teleport(waitingSpawn());
         hud.waitingHotbar(p, gp);
-        hud.dress(p, gp.color);
-        Msg.broadcast(online(), gp.tagName() + " <mut>ist beigetreten <dim>(" + players.size() + "/" + maxPlayers() + ")");
+        hud.dress(p, gp);
+        broadcast(gp.tagName() + " <mut>ist beigetreten <dim>(" + humans() + "/" + maxPlayers() + ")");
         if (p.hasPermission("marioparty.vipstart") && state == GameState.COUNTDOWN && countdown > 10) countdown = 10;
         Msg.title(p, Msg.LOGO, "<mut>Würfeln · Sterne sammeln · Minigames", 50);
+        if (plugin.games().all().size() > 1) Msg.send(p, "<mut>Du bist in <txt>Spiel #" + (id + 1) + "<mut>. Wechseln: <txt>/mp join <nr>");
         hud.sidebarAll();
         plugin.tab().update(p);
     }
 
-    private void spectate(Player p) {
+    void spectate(Player p) {
+        players.remove(p.getUniqueId());
+        spectators.add(p.getUniqueId());
         Hud.reset(p, GameMode.SPECTATOR);
-        Location at = board != null ? board.field(0).stand().add(8, 14, 6) : plugin.world().waitingSpawn();
+        Location at = board != null ? board.field(0).stand().add(8, 14, 6) : waitingSpawn();
         p.teleport(at);
-        Msg.send(p, "<mut>Das Spiel läuft schon – du schaust zu. Nächste Runde bist du dabei!");
+        Msg.send(p, "<mut>Spiel <txt>#" + (id + 1) + "<mut> läuft schon – du schaust zu. Die Kamera folgt dem Spieler am Zug "
+                + "<dim>(Shift = frei fliegen)<mut>.");
+        GamePlayer cur = currentTurnPlayer();
+        if (cur != null && cur.entity() != null) p.setSpectatorTarget(cur.entity());
         hud.sidebar(p);
     }
 
+    /** Kamera der Zuschauer auf den Spieler am Zug */
+    void cameraFollow(GamePlayer gp) {
+        Entity target = gp.entity();
+        if (target == null) return;
+        for (UUID u : spectators) {
+            Player s = Bukkit.getPlayer(u);
+            if (s != null && s.getGameMode() == GameMode.SPECTATOR && plugin.profiles().cameraFollow(u)) s.setSpectatorTarget(target);
+        }
+    }
+
     public void handleQuit(Player p) {
-        Sidebar.remove(p);
+        if (spectators.remove(p.getUniqueId())) {
+            Sidebar.remove(p);
+            return;
+        }
         GamePlayer gp = players.remove(p.getUniqueId());
         boardVotes.remove(p.getUniqueId());
         roundVotes.remove(p.getUniqueId());
         if (gp == null) return;
+        Sidebar.remove(p);
         int idx = order.indexOf(gp.id);
         order.remove(gp.id);
         if (idx >= 0 && idx < turnIndex) turnIndex--;
         if (state.lobby()) {
-            Msg.broadcast(online(), gp.tagName() + " <mut>hat das Spiel verlassen <dim>(" + players.size() + "/" + maxPlayers() + ")");
+            broadcast(gp.tagName() + " <mut>hat das Spiel verlassen <dim>(" + humans() + "/" + maxPlayers() + ")");
             return;
         }
-        Msg.broadcast(online(), gp.tagName() + " <mut>hat das Spiel verlassen.");
+        broadcast(gp.tagName() + " <mut>hat das Spiel verlassen.");
         if (minigame != null) minigame.quit(p);
         if (state == GameState.ENDING) return;
-        if (players.size() < Math.min(2, minPlayers())) {
-            Msg.broadcast(online(), "<bad>Zu wenige Spieler – das Spiel endet.");
+        boolean onlyBots = humans() == 0;
+        if (onlyBots || players.size() < Math.min(2, minPlayers())) {
+            broadcast("<bad>Zu wenige Spieler – das Spiel endet.");
             if (turn != null) {
                 turn.abort();
                 turn = null;
             }
             if (minigame != null) minigame.abort();
             minigame = null;
-            endGame();
+            if (onlyBots) reset();
+            else endGame();
             return;
         }
         if (turn != null && turn.player() == gp) {
@@ -300,9 +381,9 @@ public final class Game {
         return n;
     }
 
-    public int votes(int rounds) {
+    public int votes(int r) {
         int n = 0;
-        for (int v : roundVotes.values()) if (v == rounds) n++;
+        for (int v : roundVotes.values()) if (v == r) n++;
         return n;
     }
 
@@ -320,9 +401,60 @@ public final class Game {
 
     /** Admin: sofort starten */
     public boolean forceStart() {
-        if (!state.lobby() || players.isEmpty()) return false;
+        if (!state.lobby() || humans() == 0) return false;
         startGame();
         return true;
+    }
+
+    // ── Bots ─────────────────────────────────────────────────────
+
+    private void addBots() {
+        if (!plugin.getConfig().getBoolean("bots.enabled", true)) return;
+        int target = Math.min(maxPlayers(), Math.max(plugin.getConfig().getInt("bots.fill-to", 4), Math.min(2, maxPlayers())));
+        List<String> names = new ArrayList<>(plugin.getConfig().getStringList("bots.names"));
+        if (names.isEmpty()) names.addAll(List.of(BOT_NAMES));
+        Collections.shuffle(names, random);
+        int i = 0;
+        while (players.size() < target) {
+            GamePlayer bot = new GamePlayer(names.get(i++ % names.size()));
+            bot.color = freeColor(null);
+            players.put(bot.id, bot);
+        }
+    }
+
+    private void spawnBotBody(GamePlayer bot) {
+        Location at = standLocation(bot);
+        bot.body = board.track(at.getWorld().spawn(at, ArmorStand.class, a -> {
+            a.setBasePlate(false);
+            a.setArms(true);
+            a.setInvulnerable(true);
+            a.setGravity(false);
+            a.setPersistent(false);
+            a.customName(Msg.mm(bot.color.tag() + "<b>" + bot.name + " <dim>[Bot]"));
+            a.setCustomNameVisible(true);
+            for (EquipmentSlot slot : EquipmentSlot.values()) a.addEquipmentLock(slot, ArmorStand.LockType.REMOVING_OR_CHANGING);
+            a.getEquipment().setHelmet(dyed(Material.LEATHER_HELMET, bot.color));
+            a.getEquipment().setChestplate(dyed(Material.LEATHER_CHESTPLATE, bot.color));
+            a.getEquipment().setLeggings(dyed(Material.LEATHER_LEGGINGS, bot.color));
+            a.getEquipment().setBoots(dyed(Material.LEATHER_BOOTS, bot.color));
+        }));
+    }
+
+    private static ItemStack dyed(Material m, PlayerColor c) {
+        ItemStack it = new ItemStack(m);
+        if (it.getItemMeta() instanceof LeatherArmorMeta meta) {
+            meta.setColor(c.color());
+            it.setItemMeta(meta);
+        }
+        return it;
+    }
+
+    private void removeBots() {
+        players.values().removeIf(gp -> {
+            if (!gp.bot) return false;
+            if (gp.body != null) gp.body.remove();
+            return true;
+        });
     }
 
     // ── Spielstart ───────────────────────────────────────────────
@@ -333,7 +465,8 @@ public final class Game {
         if (boardVotes.isEmpty()) map = BoardMap.values()[random.nextInt(BoardMap.values().length)];
         rounds = leadingRounds();
         round = 0;
-        board = new Board(plugin, map, random.nextLong());
+        addBots();
+        board = new Board(plugin, map, random.nextLong(), plugin.world().boardOrigin(id));
         for (Player p : online()) {
             p.setLevel(0);
             Msg.title(p, map.color + "<b>" + map.display, "<mut>Das Brett wird aufgebaut …", 60);
@@ -353,19 +486,23 @@ public final class Game {
             gp.field = 0;
             gp.coins = start;
             gp.stars = 0;
+            if (gp.bot) {
+                spawnBotBody(gp);
+                continue;
+            }
             Player p = gp.player();
             if (p == null) continue;
             Hud.reset(p, GameMode.ADVENTURE);
             p.teleport(standLocation(gp));
             hud.boardHotbar(p, gp);
         }
-        board.placeStar(Set.of(0, 1, 2, 3, board.size() - 1));
+        board.placeStar(Set.of(0, 1, 2, 3));
         StringBuilder sb = new StringBuilder("<mut>Reihenfolge: ");
         for (int i = 0; i < order.size(); i++)
             sb.append(i == 0 ? "" : "<dim>, ").append(players.get(order.get(i)).tagName());
-        Msg.broadcast(online(), sb.toString());
-        Msg.broadcast(online(), "<mut>Spielt <txt>" + rounds + " Runden<mut>. Wer am Ende die meisten <star>★ Sterne<mut> hat, gewinnt!");
-        for (Player p : online()) {
+        broadcast(sb.toString());
+        broadcast("<mut>Spielt <txt>" + rounds + " Runden<mut>. Wer am Ende die meisten <star>★ Sterne<mut> hat, gewinnt!");
+        for (Player p : audience()) {
             Msg.title(p, Msg.LOGO, board.map().color + board.map().display + " <dim>· <txt>" + rounds + " Runden", 60);
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.2f);
         }
@@ -387,9 +524,9 @@ public final class Game {
             double a = Math.PI * 2 * mine / same;
             l.add(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8);
         }
-        Field next = board.field(gp.field + 1);
+        Field next = board.field(board.next(gp.field));
         l.setDirection(next.stand().toVector().subtract(f.stand().toVector()));
-        l.setPitch(10);
+        l.setPitch(gp.bot ? 0 : 10);
         return l;
     }
 
@@ -404,7 +541,7 @@ public final class Game {
         }
         turnIndex = 0;
         boolean finale = round == rounds - plugin.getConfig().getInt("final-rounds", 5) + 1 && rounds > 5;
-        for (Player p : online()) {
+        for (Player p : audience()) {
             if (finale) {
                 Msg.title(p, "<bad><b>ENDSPURT!", "<mut>Blaue & rote Felder zählen jetzt doppelt", 60);
                 p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.4f, 1.6f);
@@ -424,7 +561,7 @@ public final class Game {
         if (state != GameState.BOARD || turn != null) return;
         while (turnIndex < order.size()) {
             GamePlayer gp = players.get(order.get(turnIndex++));
-            if (gp == null || gp.player() == null) continue;
+            if (gp == null || !gp.present()) continue;
             turn = new Turn(plugin, this, gp);
             turn.start();
             return;
@@ -445,12 +582,15 @@ public final class Game {
     public int addCoins(GamePlayer gp, int delta) {
         int before = gp.coins;
         gp.coins = Math.max(0, gp.coins + delta);
+        gp.maxCoins = Math.max(gp.maxCoins, gp.coins);
         int diff = gp.coins - before;
+        Location at = gp.location();
         Player p = gp.player();
-        if (p != null && diff != 0 && state == GameState.BOARD && runnerOf(p) == null) {
-            hud.floating(p.getLocation().add(0, 2.3, 0), (diff > 0 ? "<coin><b>+" : "<bad><b>") + diff + " ●", 30);
-            plugin.pack().playTo(p, p.getLocation(), diff > 0 ? "coin.gain" : "coin.lose",
-                    diff > 0 ? Sound.ENTITY_EXPERIENCE_ORB_PICKUP : Sound.ENTITY_ITEM_BREAK, 0.9f, 1.2f);
+        if (at != null && diff != 0 && state == GameState.BOARD && (p == null || runnerOf(p) == null)) {
+            hud.floating(at.clone().add(0, 2.3, 0), (diff > 0 ? "<coin><b>+" : "<bad><b>") + diff + " ●", 30);
+            for (Player o : audience())
+                plugin.pack().playTo(o, at, diff > 0 ? "coin.gain" : "coin.lose",
+                        diff > 0 ? Sound.ENTITY_EXPERIENCE_ORB_PICKUP : Sound.ENTITY_ITEM_BREAK, 0.7f, 1.2f);
         }
         hud.sidebarAll();
         return diff;
@@ -458,12 +598,12 @@ public final class Game {
 
     public void giveStar(GamePlayer gp, String why) {
         gp.stars++;
-        Player p = gp.player();
-        for (Player o : online()) {
+        for (Player o : audience()) {
             Msg.title(o, "<star><b>★ Stern!", gp.tagName() + " <mut>" + why, 50);
             plugin.pack().playTo(o, o.getLocation(), "star.get", Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1f);
         }
-        if (p != null) firework(p.getLocation(), gp.color.color());
+        Location at = gp.location();
+        if (at != null) plugin.cosmetics().celebrate(gp, at);
         hud.sidebarAll();
     }
 
@@ -479,11 +619,13 @@ public final class Game {
 
     /** Spieler auf ein Feld setzen (Teleport + alle anderen auf dem Feld neu verteilen). */
     public void placeOn(GamePlayer gp, int field) {
-        gp.field = Math.floorMod(field, board.size());
+        gp.field = field >= 0 && field < board.size() ? field : Math.floorMod(field, board.size());
         for (GamePlayer o : players.values()) {
             if (o.field != gp.field) continue;
             Player p = o.player();
-            if (p != null && runnerOf(p) == null && (turn == null || turn.player() != o || o == gp)) p.teleport(standLocation(o));
+            if (p != null && runnerOf(p) != null) continue;
+            if (turn != null && turn.player() == o && o != gp) continue;
+            o.teleport(standLocation(o));
         }
     }
 
@@ -491,34 +633,39 @@ public final class Game {
 
     private void startMinigame() {
         List<Player> list = online();
-        MinigameType type = MinigameType.pick(plugin, list.size(), false, recent, random);
+        boolean team = list.size() == 4 && random.nextDouble() < plugin.getConfig().getDouble("team-chance", 0.3);
+        MinigameType type = MinigameType.pick(plugin, list.size(), false, team, recent, random);
+        if (type == null && team) {
+            team = false;
+            type = MinigameType.pick(plugin, list.size(), false, false, recent, random);
+        }
         if (type == null || list.isEmpty()) {
+            if (!list.isEmpty()) broadcast("<mut>Kein passendes Minigame – weiter geht's!");
             startRoundLater();
             return;
         }
         recent.add(type);
-        while (recent.size() > Math.min(4, MinigameType.values().length - 2)) recent.remove(0);
+        while (recent.size() > Math.min(5, MinigameType.values().length - 2)) recent.remove(0);
         state = GameState.MINIGAME;
-        minigame = new MinigameRunner(plugin, this, type, list, false, placements -> afterMinigame(type, placements));
+        MinigameType t = type;
+        minigame = new MinigameRunner(plugin, this, type, list, false, team, placements -> afterMinigame(t, placements));
         minigame.start();
     }
 
-    /** Für /mp test <id>: Minigame direkt starten (nur im Brett-Modus zwischen Zügen sinnvoll). */
+    /** /mp test: Minigame direkt im Wartebereich starten */
     public boolean testMinigame(MinigameType type, List<Player> list) {
-        if (minigame != null) return false;
+        if (minigame != null || !state.lobby()) return false;
         GameState before = state;
-        minigame = new MinigameRunner(plugin, this, type, list, false, placements -> {
+        minigame = new MinigameRunner(plugin, this, type, list, false, false, placements -> {
             minigame = null;
             state = before;
             for (Player p : list) {
                 if (!p.isOnline()) continue;
                 GamePlayer gp = player(p);
-                if (before.lobby()) {
-                    Hud.reset(p, GameMode.ADVENTURE);
-                    p.teleport(plugin.world().waitingSpawn());
-                    hud.waitingHotbar(p, gp);
-                    if (gp != null) hud.dress(p, gp.color);
-                }
+                Hud.reset(p, GameMode.ADVENTURE);
+                p.teleport(waitingSpawn());
+                hud.waitingHotbar(p, gp);
+                hud.dress(p, gp);
             }
         });
         state = GameState.MINIGAME;
@@ -526,26 +673,31 @@ public final class Game {
         return true;
     }
 
-    private void afterMinigame(MinigameType type, List<List<UUID>> placements) {
+    private void afterMinigame(MinigameType type, List<List<UUID>> humanPlacements) {
         minigame = null;
         if (state == GameState.ENDING) return;
         state = GameState.BOARD;
+        // Bots ohne echte Teilnahme zufällig einsortieren
+        List<List<UUID>> placements = new ArrayList<>(humanPlacements);
+        for (GamePlayer gp : players.values())
+            if (gp.bot) placements.add(random.nextInt(placements.size() + 1), new ArrayList<>(List.of(gp.id)));
         List<Integer> rewards = plugin.getConfig().getIntegerList("minigame-rewards");
         int place = 0;
         StringBuilder sb = new StringBuilder("<acc><b>" + type.display + "</b> <dim>– Ergebnis");
         for (List<UUID> group : placements) {
             int reward = place < rewards.size() ? rewards.get(place) : 0;
-            for (UUID id : group) {
-                GamePlayer gp = players.get(id);
+            for (UUID u : group) {
+                GamePlayer gp = players.get(u);
                 if (gp == null) continue;
                 gp.coins += reward;
+                gp.maxCoins = Math.max(gp.maxCoins, gp.coins);
                 gp.minigameCoins += reward;
                 if (place == 0) gp.minigameWins++;
                 sb.append("\n <dim>").append(place + 1).append(". ").append(gp.tagName()).append(" <coin>+").append(reward).append(" ●");
             }
             place += group.size();
         }
-        Msg.broadcast(online(), sb.toString());
+        broadcast(sb.toString());
         for (GamePlayer gp : players.values()) {
             Player p = gp.player();
             if (p == null) continue;
@@ -562,21 +714,46 @@ public final class Game {
         Bukkit.getScheduler().runTaskLater(plugin, this::startRound, 60L);
     }
 
-    /** Duell zweier Spieler (Duellfeld). done läuft danach im Hauptthread. */
+    /** Duell zweier Spieler (Duellfeld). Mit Bot: Münzwurf statt Minigame. done läuft danach im Hauptthread. */
     public void duel(GamePlayer a, GamePlayer b, Runnable done) {
-        Player pa = a.player(), pb = b.player();
-        MinigameType type = MinigameType.pick(plugin, 2, true, recent, random);
-        if (pa == null || pb == null || type == null) {
-            done.run();
-            return;
-        }
         int stake = Math.min(plugin.getConfig().getInt("duel-stake", 10), Math.min(a.coins, b.coins));
         a.coins -= stake;
         b.coins -= stake;
         int pot = stake * 2 + (stake == 0 ? 5 : 0);
-        Msg.broadcast(online(), "<#E879F9><b>⚔ Duell!</b> " + a.tagName() + " <mut>gegen " + b.tagName()
-                + " <dim>· <mut>Pott: <coin>" + pot + " ●<dim> · <txt>" + type.display);
-        minigame = new MinigameRunner(plugin, this, type, List.of(pa, pb), true, placements -> {
+        Player pa = a.player(), pb = b.player();
+        MinigameType type = pa != null && pb != null ? MinigameType.pick(plugin, 2, true, false, recent, random) : null;
+        broadcast("<#E879F9><b>⚔ Duell!</b> " + a.tagName() + " <mut>gegen " + b.tagName()
+                + " <dim>· <mut>Pott: <coin>" + pot + " ●<dim> · <txt>" + (type == null ? "Münzwurf" : type.display));
+        Consumer<GamePlayer> finish = winner -> {
+            if (winner != null) {
+                winner.duelsWon++;
+                addCoins(winner, pot);
+                broadcast(winner.tagName() + " <mut>gewinnt das Duell und bekommt <coin>" + pot + " ●<mut>!");
+            } else {
+                a.coins += stake;
+                b.coins += stake;
+                broadcast("<mut>Unentschieden – beide bekommen ihren Einsatz zurück.");
+            }
+            hud.sidebarAll();
+            Bukkit.getScheduler().runTaskLater(plugin, done, 30L);
+        };
+        if (type == null) {
+            // Münzwurf mit kleiner Animation
+            GamePlayer w = random.nextBoolean() ? a : b;
+            for (int i = 0; i < 10; i++) {
+                GamePlayer show = i == 9 ? w : (i % 2 == 0 ? a : b);
+                boolean last = i == 9;
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    for (Player o : audience()) {
+                        Msg.title(o, "<#E879F9><b>⚔ Münzwurf", (last ? "<acc><b>" : "") + show.tagName(), last ? 40 : 6);
+                        o.playSound(o.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, last ? 2f : 1.2f);
+                    }
+                }, i * 4L + (i > 6 ? (i - 6) * 4L : 0));
+            }
+            Bukkit.getScheduler().runTaskLater(plugin, () -> finish.accept(w), 70L);
+            return;
+        }
+        minigame = new MinigameRunner(plugin, this, type, List.of(pa, pb), true, false, placements -> {
             minigame = null;
             List<UUID> winners = placements.isEmpty() ? List.of() : placements.get(0);
             for (GamePlayer gp : List.of(a, b)) {
@@ -586,20 +763,7 @@ public final class Game {
                 p.teleport(standLocation(gp));
                 hud.boardHotbar(p, gp);
             }
-            if (winners.size() == 1) {
-                GamePlayer w = players.get(winners.get(0));
-                if (w != null) {
-                    addCoins(w, pot);
-                    Msg.broadcast(online(), w.tagName() + " <mut>gewinnt das Duell und bekommt <coin>" + pot + " ●<mut>!");
-                }
-            } else {
-                // Unentschieden: Einsatz zurück
-                a.coins += stake;
-                b.coins += stake;
-                Msg.broadcast(online(), "<mut>Unentschieden – beide bekommen ihren Einsatz zurück.");
-            }
-            hud.sidebarAll();
-            Bukkit.getScheduler().runTaskLater(plugin, done, 30L);
+            finish.accept(winners.size() == 1 ? players.get(winners.get(0)) : null);
         });
         minigame.start();
     }
@@ -613,7 +777,7 @@ public final class Game {
             turn.abort();
             turn = null;
         }
-        for (Player p : online()) Msg.title(p, "<acc><b>Spielende!", "<mut>Zeit für die Bonussterne …", 60);
+        for (Player p : audience()) Msg.title(p, "<acc><b>Spielende!", "<mut>Zeit für die Bonussterne …", 60);
         List<Runnable> steps = new ArrayList<>();
         if (plugin.getConfig().getBoolean("bonus-stars", true) && players.size() > 1) {
             steps.add(() -> bonus("Minigame-Star", "die meisten Münzen in Minigames", g -> g.minigameCoins));
@@ -640,18 +804,18 @@ public final class Game {
         for (GamePlayer g : players.values()) {
             if (m.of(g) != best) continue;
             g.stars++;
-            for (Player o : online()) {
+            for (Player o : audience()) {
                 Msg.title(o, "<star><b>★ " + name, g.tagName() + " <mut>– " + why, 60);
                 plugin.pack().playTo(o, o.getLocation(), "star.get", Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
             }
-            Msg.broadcast(online(), "<star>★ " + name + " <mut>geht an " + g.tagName() + " <dim>(" + why + ")");
+            broadcast("<star>★ " + name + " <mut>geht an " + g.tagName() + " <dim>(" + why + ")");
         }
         hud.sidebarAll();
     }
 
     private void announceWinner() {
         List<GamePlayer> rank = ranking();
-        if (rank.isEmpty()) return;
+        if (rank.isEmpty() || board == null) return;
         GamePlayer winner = rank.get(0);
         StringBuilder sb = new StringBuilder("<acc><b>Endstand</b>");
         int place = 0;
@@ -660,25 +824,23 @@ public final class Game {
             sb.append("\n <dim>").append(place).append(". ").append(g.tagName())
                     .append(" <star>★").append(g.stars).append(" <coin>●").append(g.coins);
         }
-        Msg.broadcast(online(), sb.toString());
+        broadcast(sb.toString());
         Location podium = board.field(0).stand();
         for (Player p : online()) {
-            p.teleport(podium.clone().add(random.nextDouble() * 2 - 1, 0, random.nextDouble() * 2 - 1));
+            if (runnerOf(p) == null) p.teleport(podium.clone().add(random.nextDouble() * 2 - 1, 0, random.nextDouble() * 2 - 1));
+        }
+        for (Player p : audience()) {
             Msg.title(p, winner.tagName() + " <acc><b>gewinnt!", "<star>★ " + winner.stars + " <dim>· <coin>● " + winner.coins, 100);
             plugin.pack().playTo(p, p.getLocation(), "game.win", Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
         }
-        Player wp = winner.player();
-        if (wp != null) {
-            wp.teleport(podium.clone().add(0, 3, 0));
-            for (int i = 0; i < 6; i++) {
-                int d = i;
-                Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    if (wp.isOnline()) {
-                        firework(wp.getLocation(), winner.color.color());
-                        wp.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, wp.getLocation().add(0, 1, 0), 40, 0.5, 1, 0.5, 0.3);
-                    }
-                }, d * 15L);
-            }
+        winner.teleport(podium.clone().add(0, 3, 0));
+        for (int i = 0; i < 6; i++) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                Location at = winner.location();
+                if (at == null) return;
+                plugin.cosmetics().celebrate(winner, at);
+                at.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, at.clone().add(0, 1, 0), 30, 0.5, 1, 0.5, 0.3);
+            }, i * 15L);
         }
         rewards(rank);
     }
@@ -688,24 +850,19 @@ public final class Game {
         int place = 0;
         for (GamePlayer g : rank) {
             place++;
+            if (g.bot) continue;
             int coins = switch (place) {
                 case 1 -> c.getInt("rewards.coins.place-1", 100);
                 case 2 -> c.getInt("rewards.coins.place-2", 60);
                 case 3 -> c.getInt("rewards.coins.place-3", 40);
                 default -> c.getInt("rewards.coins.participation", 20);
             } + g.stars * c.getInt("rewards.coins.per-star", 10);
-            long xp = place == 1 ? c.getInt("rewards.xp.win", 150) : c.getInt("rewards.xp.participation", 50);
             plugin.network().addCoins(g.id, coins, "Minecraft Party");
-            plugin.lobby().addXp(g.id, xp);
+            plugin.progression().gameFinished(g, place, players.size());
             plugin.lobby().addStats(g.id, g.name, place == 1 ? 1 : 0, g.stars, g.minigameWins, 1);
-            plugin.stats().add(g.id, g.name, "games", 1);
-            plugin.stats().add(g.id, g.name, "stars", g.stars);
-            plugin.stats().add(g.id, g.name, "minigame-wins", g.minigameWins);
-            if (place == 1) plugin.stats().add(g.id, g.name, "wins", 1);
             Player p = g.player();
-            if (p != null) Msg.send(p, "<mut>Belohnung: <coin>+" + coins + " Coins <dim>· <info>+" + xp + " XP");
+            if (p != null) Msg.send(p, "<mut>Belohnung: <coin>+" + coins + " Coins");
         }
-        plugin.stats().save();
     }
 
     /** Zurück in den Wartebereich – nächste Runde kann direkt starten. */
@@ -714,6 +871,7 @@ public final class Game {
         turn = null;
         if (minigame != null) minigame.abort();
         minigame = null;
+        removeBots();
         if (board != null) board.clear();
         board = null;
         state = GameState.WAITING;
@@ -722,8 +880,13 @@ public final class Game {
         order.clear();
         boardVotes.clear();
         roundVotes.clear();
-        List<Player> all = new ArrayList<>(Bukkit.getOnlinePlayers());
+        List<Player> all = new ArrayList<>(online());
+        for (UUID u : spectators) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) all.add(p);
+        }
         players.clear();
+        spectators.clear();
         for (Player p : all) {
             if (joinable()) join(p);
             else spectate(p);
@@ -733,17 +896,13 @@ public final class Game {
     /** Admin: Spiel abbrechen */
     public void stop() {
         if (state.lobby()) return;
-        Msg.broadcast(online(), "<bad>Das Spiel wurde von einem Admin beendet.");
+        broadcast("<bad>Das Spiel wurde von einem Admin beendet.");
         reset();
-    }
-
-    public Random random() {
-        return random;
     }
 
     void withRandomOther(GamePlayer self, Consumer<GamePlayer> c) {
         List<GamePlayer> others = new ArrayList<>();
-        for (GamePlayer g : players.values()) if (g != self && g.player() != null) others.add(g);
+        for (GamePlayer g : players.values()) if (g != self && g.present()) others.add(g);
         if (!others.isEmpty()) c.accept(others.get(random.nextInt(others.size())));
     }
 }

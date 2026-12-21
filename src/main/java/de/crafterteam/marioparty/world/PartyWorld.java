@@ -11,13 +11,14 @@ import org.bukkit.WorldCreator;
 import java.util.Random;
 
 /**
- * Leere Party-Welt mit drei Bereichen, alles vom Plugin gebaut:
- * Wartebereich (0, -400), Spielbrett (0, 0) und Minigame-Arena (600, 0).
+ * Leere Party-Welt, alles vom Plugin gebaut. Jedes Spiel (id 0, 1, …) hat seinen eigenen Streifen (x = id × 2000):
+ * Wartebereich (x, -400), Spielbrett (x, 0) und Minigame-Arena (x + 600, 0).
  */
 public final class PartyWorld {
 
     public static final String NAME = "marioparty";
     public static final int Y = 64;
+    public static final int SPACING = 2000;
 
     private final MarioParty plugin;
     private World world;
@@ -42,33 +43,32 @@ public final class PartyWorld {
             world.setTime(6000);
             world.setStorm(false);
         }, 200L, 200L);
-        buildWaitingArea();
     }
 
     public World world() {
         return world;
     }
 
-    public Location boardOrigin() {
-        return new Location(world, 0, Y, 0);
+    public Location boardOrigin(int game) {
+        return new Location(world, game * SPACING, Y, 0);
     }
 
-    public Location arenaCenter() {
-        return new Location(world, 600.5, Y + 6, 0.5);
+    public Location arenaCenter(int game) {
+        return new Location(world, game * SPACING + 600.5, Y + 6, 0.5);
     }
 
-    public Location waitingSpawn() {
+    public Location waitingSpawn(int game) {
         String s = plugin.getConfig().getString("waiting-spawn", "");
         Location custom = Locs.parse(s);
         if (custom != null) return custom;
-        return new Location(world, 0.5, Y + 1, -399.5, 0, 0);
+        return new Location(world, game * SPACING + 0.5, Y + 1, -399.5, 0, 0);
     }
 
     /** Runde Insel mit Bühne, Säulen und Lampen – wird nur gebaut, wenn kein eigener Wartebereich gesetzt ist. */
-    private void buildWaitingArea() {
-        if (Locs.parse(plugin.getConfig().getString("waiting-spawn", "")) != null) return;
+    public void buildWaitingArea(int game) {
+        if (world == null || Locs.parse(plugin.getConfig().getString("waiting-spawn", "")) != null) return;
         Builder b = plugin.builder();
-        int cx = 0, cz = -400, y = Y;
+        int cx = game * SPACING, cz = -400, y = Y;
         if (world.getBlockAt(cx, y, cz).getType() == Material.WHITE_CONCRETE) return; // schon gebaut
         Material[] ring = {Material.RED_CONCRETE, Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE, Material.LIME_CONCRETE,
                 Material.LIGHT_BLUE_CONCRETE, Material.BLUE_CONCRETE, Material.PURPLE_CONCRETE, Material.MAGENTA_CONCRETE};

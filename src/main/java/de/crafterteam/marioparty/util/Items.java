@@ -40,6 +40,19 @@ public final class Items {
         return it;
     }
 
+    /** Name und Lore neu setzen */
+    public static ItemStack rename(ItemStack it, String name, String... lore) {
+        ItemMeta meta = it.getItemMeta();
+        if (meta == null) return it;
+        meta.displayName(Msg.item(name));
+        List<net.kyori.adventure.text.Component> l = new ArrayList<>();
+        for (String s : lore) l.add(Msg.item(s));
+        meta.lore(l);
+        meta.addItemFlags(ItemFlag.values());
+        it.setItemMeta(meta);
+        return it;
+    }
+
     public static ItemStack glow(ItemStack it, boolean glow) {
         ItemMeta meta = it.getItemMeta();
         if (meta != null) {

@@ -2,7 +2,10 @@
 #  Minecraft Party – CrafterTeam   (Paper 26.3)
 # ─────────────────────────────────────────────────────────────
 
-# Spieler pro Runde
+# Anzahl paralleler Spiele auf diesem Server (jedes mit eigenem Brett & eigener Arena)
+games: 1
+
+# Spieler pro Spiel
 min-players: 2
 max-players: 8
 # Countdown im Wartebereich (Sekunden), bei vollem Server
@@ -26,8 +29,23 @@ minigame-rewards: [10, 6, 4, 2, 1]
 bonus-stars: true
 # Einsatz pro Spieler bei einem Duell
 duel-stake: 10
+# Geisterfeld: Preis, um jemandem einen Stern zu klauen
+ghost-star-cost: 40
+# Chance auf ein 2-gegen-2-Minigame (nur bei genau 4 Spielern)
+team-chance: 0.3
+
+# Bots füllen leere Plätze auf (Figuren auf dem Brett, im Minigame zufällig platziert)
+bots:
+  enabled: true
+  # so viele Spieler insgesamt (echte + Bots)
+  fill-to: 4
+  # auch mit nur einem echten Spieler starten
+  solo-start: true
+  solo-countdown: 30
+  names: [Pixel, Blocki, Kekso, Würfelino, Sternchen, Creepy, Glitzer, Turbo]
 # Minigames ausschalten, z. B. [zombies, hideandseek]
-# IDs: spleef, tntrun, sumo, hotpotato, parkour, colorrush, cookies, zombies, hideandseek, missiles
+# IDs: spleef, tntrun, sumo, hotpotato, parkour, colorrush, archery, elytra, chairs, reaction,
+#      cookies, zombies, hideandseek, missiles, bedwars, speedbuild
 disabled-minigames: []
 
 # Belohnungen ins Lobby-Guthaben (LobbySystem) bzw. lokal
@@ -45,6 +63,21 @@ rewards:
 # Eigener Wartebereich (Format: welt,x,y,z,yaw,pitch). Leer = eingebauter Wartebereich in der Party-Welt.
 # Setzen mit /mp setlobby
 waiting-spawn: ""
+
+# Profile (Level, Erfolge, Quests, Kosmetik): MySQL oder lokale Dateien (plugins/MarioParty/players)
+mysql:
+  enabled: false
+  host: localhost
+  port: 3306
+  database: lobby
+  user: root
+  password: ""
+
+# Automatische Updates von GitHub (Release → plugins/update, wird beim nächsten Neustart eingespielt)
+updater:
+  enabled: true
+  check-minutes: 30
+  repo: conlog06/marioparty-ct
 
 network:
   # Server-Name des Lobby-Servers im BungeeCord (für "Zur Lobby" und nach dem Spiel). Leer = zurück in den Wartebereich.
@@ -65,7 +98,7 @@ chat:
 # Tab-Liste: Rang-Prefix + Name in Rangfarbe + Clantag, sortiert nach Rang.
 # Im Spiel: Figurfarbe ■, Sterne & Münzen dahinter, sortiert nach Platzierung.
 # Platzhalter: {online} {max} {server} {rank} {ping} {wins} {games} {state} {players} {max_players}
-#              {round} {rounds} {board} {stars} {coins} {place} {turn} {figure}
+#              {round} {rounds} {board} {stars} {coins} {place} {turn} {figure} {level} {game}
 tablist:
   enabled: true
   show-stats-ingame: true

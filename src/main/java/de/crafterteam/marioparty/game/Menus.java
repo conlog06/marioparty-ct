@@ -58,8 +58,9 @@ public final class Menus {
             if (mine) Items.glow(it, true);
             g.set(slots[i], it, taken ? null : pl -> {
                 gp.color = game.freeColor(c);
+                plugin.profiles().setFavoriteColor(pl.getUniqueId(), gp.color);
                 game.hud().waitingHotbar(pl, gp);
-                game.hud().dress(pl, gp.color);
+                game.hud().dress(pl, gp);
                 click(pl);
                 Msg.send(pl, "<mut>Deine Figur: " + gp.color.tag() + gp.color.display);
                 g.closeSilently(pl);
@@ -128,6 +129,8 @@ public final class Menus {
                 case EVENT -> "Zufälliges Ereignis";
                 case SHOP -> "Items kaufen (auch beim Vorbeilaufen)";
                 case DUEL -> "Fordere jemanden zum Duell heraus";
+                case GHOST -> "Münzen oder einen Stern stehlen";
+                case DRAGON -> "Der Drache schlägt zu …";
             };
             g.set(slot++, Items.make(t.outer, null, "<b>" + t.label + " <txt>" + t.display, "<mut>" + desc), null);
         }
@@ -254,6 +257,46 @@ public final class Menus {
         if (forced) org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.getOpenInventory().getTopInventory().getHolder() == g) p.closeInventory();
         }, 20L * 15);
+    }
+
+    /** Abzweigung: 0 = Hauptweg, 1 = Abkürzung (Schließen = Hauptweg) */
+    public void branch(Player p, int distMain, int distShort, IntConsumer pick) {
+        Gui g = new Gui(p, Gui.Texture.BRANCH, "<acc>Abzweigung");
+        String sm = distMain == Integer.MAX_VALUE ? "?" : String.valueOf(distMain);
+        String ss = distShort == Integer.MAX_VALUE ? "?" : String.valueOf(distShort);
+        g.set(11, Items.model(Items.make(Material.OAK_SIGN, null, "<ok><b>Hauptweg", "<mut>Sicher – mehr blaue Felder",
+                "<star>★ <mut>in <txt>" + sm + " <mut>Feldern", "", "<dim>» Klicken"), "path_main"), pl -> {
+            click(pl);
+            g.closeSilently(pl);
+            pick.accept(0);
+        });
+        g.set(15, Items.model(Items.make(Material.DARK_OAK_SIGN, null, "<bad><b>Abkürzung", "<mut>Schneller – aber Drachen & Geister!",
+                "<star>★ <mut>in <txt>" + ss + " <mut>Feldern", "", "<dim>» Klicken"), "path_short"), pl -> {
+            click(pl);
+            g.closeSilently(pl);
+            pick.accept(1);
+        });
+        g.onClose(pl -> pick.accept(0));
+        g.fill().open(p);
+    }
+
+    /** Geisterfeld: 1 = Münzen, 2 = Stern, 0 = nichts */
+    public void ghost(Player p, boolean canStar, int starPrice, IntConsumer pick) {
+        Gui g = new Gui(p, Gui.Texture.GHOST, "<#C4B5FD>Der Geist hilft dir");
+        g.set(11, Items.model(Items.make(Material.GOLD_NUGGET, null, "<coin><b>Münzen stehlen", "<mut>Gratis: 5–15 Münzen von jemandem",
+                "", "<dim>» Klicken"), "coin"), pl -> {
+            click(pl);
+            g.closeSilently(pl);
+            pick.accept(1);
+        });
+        g.set(15, Items.model(Items.make(Material.NETHER_STAR, null, "<star><b>Stern stehlen", "<mut>Kostet <coin>" + starPrice + " Münzen",
+                canStar ? "<dim>» Klicken" : "<bad>Nicht genug Münzen / niemand hat Sterne"), "star"), canStar ? pl -> {
+            click(pl);
+            g.closeSilently(pl);
+            pick.accept(2);
+        } : null);
+        g.onClose(pl -> pick.accept(1));
+        g.fill().open(p);
     }
 
     /** Goldener Würfel: Augenzahl wählen */

@@ -25,7 +25,8 @@ public final class Gui implements InventoryHolder {
     /** Hintergründe aus assets/marioparty/font/gui.json – Zeichen müssen zu tools/build_pack.py passen. */
     public enum Texture {
         SHOP('\uE000', 4), STAR('\uE001', 3), FIGURE('\uE002', 3), BAG('\uE003', 3), VOTE('\uE004', 3),
-        DUEL('\uE005', 3), RANKING('\uE006', 3), DICE('\uE007', 3), INFO('\uE008', 6);
+        DUEL('\uE005', 3), RANKING('\uE006', 3), DICE('\uE007', 3), INFO('\uE008', 6),
+        BRANCH('\uE009', 3), GHOST('\uE00A', 3), PROFILE('\uE00B', 6), COSMETICS('\uE00C', 6), MINIGAME('\uE00D', 3);
 
         public final char glyph;
         public final int rows;

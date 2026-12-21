@@ -4,10 +4,13 @@ import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.game.Game;
 import de.crafterteam.marioparty.game.GamePlayer;
 import de.crafterteam.marioparty.game.Hud;
+import de.crafterteam.marioparty.util.Gui;
+import de.crafterteam.marioparty.util.Items;
 import de.crafterteam.marioparty.util.Msg;
 import de.crafterteam.marioparty.world.Builder;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -16,11 +19,15 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,15 +37,17 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Ablauf eines Minigames: Vorstellung (Arena wird parallel gebaut) → Teleport → 3-2-1 → Spiel → Ergebnis → zurück.
- * Liefert die Platzierungen als Gruppen (Gleichstand = eine Gruppe).
+ * Ablauf eines Minigames: Vorschau mit „Bereit“-Knopf (Arena wird parallel gebaut) → Teleport → 3-2-1 → Spiel → Ergebnis → zurück.
+ * Optional als 2-gegen-2 (Team-Punkte, kein Eigenbeschuss). Liefert die Platzierungen als Gruppen (Gleichstand = eine Gruppe).
  */
 public final class MinigameRunner {
 
     public enum Phase {INTRO, COUNTDOWN, RUNNING, RESULTS, DONE}
 
     /** Arena-Bereich, der vor und nach jedem Spiel geleert wird */
-    private static final int R = 32, DOWN = 22, UP = 30;
+    private static final int R = 32, DOWN = 22, UP = 34;
+    private static final String[] TEAM_NAMES = {"<#EF4444>Team Rot", "<#3B82F6>Team Blau"};
+    private static final Color[] TEAM_COLORS = {Color.fromRGB(0xEF4444), Color.fromRGB(0x3B82F6)};
 
     private final MarioParty plugin;
     private final Game game;
@@ -47,28 +56,36 @@ public final class MinigameRunner {
     private final List<UUID> players = new ArrayList<>();
     private final Set<UUID> alive = new LinkedHashSet<>();
     private final Map<UUID, Integer> score = new HashMap<>();
+    private final Map<UUID, Integer> teamOf = new HashMap<>();
+    private final Set<UUID> ready = new HashSet<>();
     private final boolean duel;
     private final Consumer<List<List<UUID>>> done;
     private final BossBar bar = BossBar.bossBar(Msg.mm(""), 1f, BossBar.Color.YELLOW, BossBar.Overlay.NOTCHED_10);
+    private final Location center;
 
     private Phase phase = Phase.INTRO;
-    private final Location center;
     private boolean built;
     private int ticks, phaseTicks, timeLeft, eliminatedCount;
     private BukkitTask task;
+    private List<List<UUID>> result = List.of();
 
-    public MinigameRunner(MarioParty plugin, Game game, MinigameType type, List<Player> list, boolean duel,
+    public MinigameRunner(MarioParty plugin, Game game, MinigameType type, List<Player> list, boolean duel, boolean team,
                           Consumer<List<List<UUID>>> done) {
         this.plugin = plugin;
         this.game = game;
         this.type = type;
         this.duel = duel;
         this.done = done;
-        this.center = plugin.world().arenaCenter();
+        this.center = plugin.world().arenaCenter(game.id());
         for (Player p : list) {
             players.add(p.getUniqueId());
             alive.add(p.getUniqueId());
             score.put(p.getUniqueId(), 0);
+        }
+        if (team && players.size() >= 4) {
+            List<UUID> shuffled = new ArrayList<>(players);
+            Collections.shuffle(shuffled, game.random());
+            for (int i = 0; i < shuffled.size(); i++) teamOf.put(shuffled.get(i), i % 2);
         }
         this.mg = type.create(this);
     }
@@ -101,6 +118,16 @@ public final class MinigameRunner {
 
     public boolean duel() {
         return duel;
+    }
+
+    public boolean teams() {
+        return !teamOf.isEmpty();
+    }
+
+    /** Gleiches Team (im 2-gegen-2) */
+    public boolean sameTeam(Player a, Player b) {
+        Integer ta = teamOf.get(a.getUniqueId()), tb = teamOf.get(b.getUniqueId());
+        return ta != null && ta.equals(tb);
     }
 
     public World world() {
@@ -150,8 +177,8 @@ public final class MinigameRunner {
 
     public List<Player> online() {
         List<Player> l = new ArrayList<>();
-        for (UUID id : players) {
-            Player p = Bukkit.getPlayer(id);
+        for (UUID u : players) {
+            Player p = Bukkit.getPlayer(u);
             if (p != null) l.add(p);
         }
         return l;
@@ -159,15 +186,15 @@ public final class MinigameRunner {
 
     public List<Player> alive() {
         List<Player> l = new ArrayList<>();
-        for (UUID id : alive) {
-            Player p = Bukkit.getPlayer(id);
+        for (UUID u : alive) {
+            Player p = Bukkit.getPlayer(u);
             if (p != null) l.add(p);
         }
         return l;
     }
 
-    public int score(UUID id) {
-        return score.getOrDefault(id, 0);
+    public int score(UUID u) {
+        return score.getOrDefault(u, 0);
     }
 
     public void addScore(Player p, int n) {
@@ -204,11 +231,39 @@ public final class MinigameRunner {
         b.then(() -> built = true);
 
         for (Player p : online()) {
-            Msg.title(p, (duel ? "<#E879F9>⚔ " : "<acc>") + "<b>" + type.display, "<mut>" + type.tagline, 90);
+            Msg.title(p, (duel ? "<#E879F9>⚔ " : teams() ? "<acc>2 gegen 2: " : "<acc>") + "<b>" + type.display, "<mut>" + type.tagline, 60);
             plugin.pack().playTo(p, p.getLocation(), "minigame.intro", Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
             Msg.send(p, "<acc><b>" + type.display + "</b> <dim>– <mut>" + type.description);
+            if (teams()) {
+                StringBuilder mates = new StringBuilder();
+                for (Player o : online()) if (o != p && sameTeam(o, p)) mates.append(name(o));
+                Msg.send(p, "<mut>Du spielst in " + TEAM_NAMES[teamOf.get(p.getUniqueId())] + " <mut>mit " + mates + "<mut>.");
+            }
         }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (phase == Phase.INTRO) for (Player p : online()) preview(p);
+        }, 20L);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    /** Vorschau-Menü mit Erklärung und Bereit-Knopf */
+    private void preview(Player p) {
+        Gui g = new Gui(p, Gui.Texture.MINIGAME, "<acc>" + type.display);
+        g.set(11, Items.make(type.icon, null, "<acc><b>" + type.display, "<mut>" + type.tagline, "",
+                "<txt>" + type.description, "", "<info>Steuerung: <txt>" + type.controls), null);
+        String mode = duel ? "<#E879F9>Duell" : teams() ? "<acc>2 gegen 2 – " + TEAM_NAMES[teamOf.getOrDefault(p.getUniqueId(), 0)] : "<txt>Jeder gegen jeden";
+        g.set(13, Items.make(Material.PAPER, null, "<pri><b>Modus", mode, "<mut>Spieler: <txt>" + players.size()), null);
+        boolean isReady = ready.contains(p.getUniqueId());
+        g.set(15, Items.model(Items.make(isReady ? Material.LIME_DYE : Material.GRAY_DYE, null,
+                isReady ? "<ok><b>✔ Bereit" : "<ok><b>Bereit!", "<mut>" + ready.size() + "/" + players.size() + " bereit",
+                isReady ? "" : "<dim>» Klicken"), isReady ? "ready" : "not_ready"), pl -> {
+            if (ready.add(pl.getUniqueId())) {
+                pl.playSound(pl.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.6f);
+                for (Player o : online()) Msg.bar(o, "<ok>" + ready.size() + "/" + players.size() + " <mut>bereit");
+            }
+            g.closeSilently(pl);
+        });
+        g.fill().open(p);
     }
 
     private void clearBlocks(Builder b) {
@@ -220,11 +275,17 @@ public final class MinigameRunner {
             if (!(e instanceof Player)) e.remove();
     }
 
+    private boolean allReady() {
+        for (Player p : online()) if (!ready.contains(p.getUniqueId())) return false;
+        return true;
+    }
+
     private void tick() {
         phaseTicks++;
         switch (phase) {
             case INTRO -> {
-                if (phaseTicks >= 100 && built) enter();
+                int max = duel ? 160 : 300;
+                if (built && (phaseTicks >= max || phaseTicks >= 40 && allReady())) enter();
             }
             case COUNTDOWN -> {
                 if (phaseTicks % 20 == 0) {
@@ -250,12 +311,21 @@ public final class MinigameRunner {
     private void enter() {
         phase = Phase.COUNTDOWN;
         phaseTicks = 0;
-        List<Player> list = online();
-        for (int i = 0; i < list.size(); i++) {
-            Player p = list.get(i);
+        for (Player p : online()) {
+            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Gui) p.closeInventory();
             Hud.reset(p, GameMode.ADVENTURE);
             p.teleport(mg.spawn(players.indexOf(p.getUniqueId()), players.size()));
             mg.prepare(p);
+            Integer t = teamOf.get(p.getUniqueId());
+            if (t != null && p.getInventory().getChestplate() == null) {
+                ItemStack shirt = new ItemStack(Material.LEATHER_CHESTPLATE);
+                if (shirt.getItemMeta() instanceof LeatherArmorMeta m) {
+                    m.setColor(TEAM_COLORS[t]);
+                    shirt.setItemMeta(m);
+                }
+                p.getInventory().setChestplate(shirt);
+            }
+            plugin.pack().apply(p);
             p.showBossBar(bar);
         }
         bar.name(Msg.mm("<acc><b>" + type.display));
@@ -296,7 +366,14 @@ public final class MinigameRunner {
             bar.progress(Math.max(0f, Math.min(1f, timeLeft / (float) mg.duration())));
             if (timeLeft <= 5 && timeLeft > 0) for (Player p : online()) p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.5f);
         }
-        if (timeLeft <= 0 || mg.finished() || alive.isEmpty() && mg.lastStanding()) finish();
+        boolean teamOver = teams() && mg.lastStanding() && aliveTeams() <= 1;
+        if (timeLeft <= 0 || mg.finished() || teamOver || alive.isEmpty() && mg.lastStanding()) finish();
+    }
+
+    private int aliveTeams() {
+        Set<Integer> t = new HashSet<>();
+        for (UUID u : alive) t.add(teamOf.getOrDefault(u, -1));
+        return t.size();
     }
 
     /** Spieler scheidet aus (Last Man Standing): Zuschauer über der Arena */
@@ -322,6 +399,7 @@ public final class MinigameRunner {
         alive.remove(p.getUniqueId());
         players.remove(p.getUniqueId());
         score.remove(p.getUniqueId());
+        teamOf.remove(p.getUniqueId());
         p.hideBossBar(bar);
         if (players.isEmpty() && phase != Phase.DONE) abort();
     }
@@ -336,32 +414,51 @@ public final class MinigameRunner {
         } catch (RuntimeException e) {
             plugin.getLogger().warning("Minigame-Auswertung fehlgeschlagen: " + e);
         }
-        if (mg.lastStanding()) for (UUID id : alive) score.put(id, eliminatedCount + 1);
-        List<List<UUID>> placements = placements();
+        if (mg.lastStanding()) for (UUID u : alive) score.put(u, eliminatedCount + 1);
+        List<List<UUID>> placements = teams() ? teamPlacements() : placements();
         List<UUID> winners = placements.isEmpty() ? List.of() : placements.get(0);
         StringBuilder names = new StringBuilder();
-        for (UUID id : winners) {
-            Player w = Bukkit.getPlayer(id);
+        for (UUID u : winners) {
+            Player w = Bukkit.getPlayer(u);
             if (w == null) continue;
             if (!names.isEmpty()) names.append("<mut> & ");
             names.append(name(w));
         }
-        boolean tie = winners.size() > 1 && duel;
+        boolean tie = winners.size() > 1 && (duel || !teams() && winners.size() == players.size());
         for (Player p : online()) {
             if (tie) Msg.title(p, "<acc><b>Unentschieden!", "", 50);
-            else Msg.title(p, names + " <acc><b>gewinnt!", "<mut>" + type.display, 50);
+            else Msg.title(p, names + " <acc><b>gewinn" + (winners.size() > 1 ? "en" : "t") + "!", "<mut>" + type.display, 50);
             plugin.pack().playTo(p, p.getLocation(), winners.contains(p.getUniqueId()) ? "game.win" : "minigame.end",
                     winners.contains(p.getUniqueId()) ? Sound.UI_TOAST_CHALLENGE_COMPLETE : Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 1f);
         }
         this.result = placements;
     }
 
-    private List<List<UUID>> result = List.of();
-
     private List<List<UUID>> placements() {
         TreeMap<Integer, List<UUID>> byScore = new TreeMap<>((a, b) -> Integer.compare(b, a));
-        for (UUID id : players) byScore.computeIfAbsent(score.getOrDefault(id, 0), k -> new ArrayList<>()).add(id);
+        for (UUID u : players) byScore.computeIfAbsent(score.getOrDefault(u, 0), k -> new ArrayList<>()).add(u);
         return new ArrayList<>(byScore.values());
+    }
+
+    /** Team-Wertung: Last Man Standing = bestes Mitglied, Punkte-Spiele = Summe */
+    private List<List<UUID>> teamPlacements() {
+        Map<Integer, Integer> teamScore = new HashMap<>();
+        Map<Integer, List<UUID>> members = new HashMap<>();
+        for (UUID u : players) {
+            int t = teamOf.getOrDefault(u, 0);
+            int s = score.getOrDefault(u, 0);
+            members.computeIfAbsent(t, k -> new ArrayList<>()).add(u);
+            teamScore.merge(t, s, (x, y) -> mg.lastStanding() ? Math.max(x, y) : x + y);
+        }
+        List<Integer> order = new ArrayList<>(members.keySet());
+        order.sort((a, b) -> Integer.compare(teamScore.get(b), teamScore.get(a)));
+        List<List<UUID>> out = new ArrayList<>();
+        for (int i = 0; i < order.size(); i++) {
+            int t = order.get(i);
+            if (i > 0 && teamScore.get(t).equals(teamScore.get(order.get(i - 1)))) out.get(out.size() - 1).addAll(members.get(t));
+            else out.add(new ArrayList<>(members.get(t)));
+        }
+        return out;
     }
 
     private void close() {
@@ -377,10 +474,9 @@ public final class MinigameRunner {
         teardown();
         for (Player p : online()) {
             Hud.reset(p, GameMode.ADVENTURE);
-            if (game.board() != null) {
-                GamePlayer gp = game.player(p);
-                if (gp != null) p.teleport(game.standLocation(gp));
-            } else p.teleport(plugin.world().waitingSpawn());
+            GamePlayer gp = game.player(p);
+            if (game.board() != null && gp != null) p.teleport(game.standLocation(gp));
+            else p.teleport(game.waitingSpawn());
         }
     }
 
@@ -393,6 +489,7 @@ public final class MinigameRunner {
         }
         for (Player p : online()) {
             p.hideBossBar(bar);
+            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Gui) p.closeInventory();
             Hud.reset(p, GameMode.ADVENTURE);
         }
         clearEntities();
@@ -404,7 +501,7 @@ public final class MinigameRunner {
         });
     }
 
-    /** Während Countdown/Ergebnis stillstehen; im Spiel entscheidet das Minigame */
+    /** Während Countdown stillstehen; im Spiel entscheidet das Minigame */
     public boolean frozen(Player p) {
         if (!alive.contains(p.getUniqueId())) return false;
         return phase == Phase.COUNTDOWN || phase == Phase.RUNNING && mg.frozen(p);

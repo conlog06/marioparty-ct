@@ -64,6 +64,10 @@ public final class Hud {
         inv.clear();
         inv.setItem(0, armor(Items.model(Items.make(Material.LEATHER_CHESTPLATE, "figure", "<acc><b>Figur wählen",
                 "<mut>Deine Farbe auf dem Brett", "", "<dim>» Rechtsklick"), "figure"), gp == null ? null : gp.color));
+        inv.setItem(5, Items.model(Items.make(Material.PLAYER_HEAD, "profile", "<pri><b>Profil",
+                "<mut>Level, Erfolge, Quests, Statistiken", "", "<dim>» Rechtsklick"), "profile"));
+        inv.setItem(6, Items.model(Items.make(Material.EMERALD, "cosmetics", "<ok><b>Kosmetik-Shop",
+                "<mut>Hüte, Spuren, Würfel, Siegestänze", "", "<dim>» Rechtsklick"), "cosmetics"));
         inv.setItem(1, Items.model(Items.make(Material.FILLED_MAP, "vote_board", "<pri><b>Brett-Abstimmung",
                 "<mut>Auf welchem Brett wird gespielt?", "", "<dim>» Rechtsklick"), "vote_board"));
         inv.setItem(2, Items.model(Items.make(Material.CLOCK, "vote_rounds", "<info><b>Rundenzahl",
@@ -87,15 +91,16 @@ public final class Hud {
         inv.setItem(4, Items.model(Items.make(Material.BOOK, "info", "<ok><b>So geht's", "<dim>» Rechtsklick"), "info"));
         if (plugin.network().lobbyConfigured())
             inv.setItem(8, Items.model(Items.make(Material.RED_BED, "leave", "<bad><b>Spiel verlassen", "<dim>» Rechtsklick"), "leave"));
-        dress(p, gp.color);
+        dress(p, gp);
         plugin.pack().apply(p);
     }
 
-    /** Lederrüstung (Brust + Schuhe) in der Figurfarbe */
-    public void dress(Player p, PlayerColor color) {
-        if (color == null) return;
-        p.getInventory().setChestplate(armor(new ItemStack(Material.LEATHER_CHESTPLATE), color));
-        p.getInventory().setBoots(armor(new ItemStack(Material.LEATHER_BOOTS), color));
+    /** Lederrüstung (Brust + Schuhe) in der Figurfarbe + gewählter Hut */
+    public void dress(Player p, GamePlayer gp) {
+        if (gp == null || gp.color == null) return;
+        p.getInventory().setChestplate(armor(new ItemStack(Material.LEATHER_CHESTPLATE), gp.color));
+        p.getInventory().setBoots(armor(new ItemStack(Material.LEATHER_BOOTS), gp.color));
+        p.getInventory().setHelmet(plugin.cosmetics().hat(p.getUniqueId()));
     }
 
     private static ItemStack armor(ItemStack it, PlayerColor color) {
@@ -137,12 +142,13 @@ public final class Hud {
         GameState s = game.state();
         l.add("<dim>────────────");
         if (s.lobby()) {
-            l.add("<mut>Spieler <txt>" + game.players().size() + "<dim>/<txt>" + game.maxPlayers());
+            if (plugin.games().all().size() > 1) l.add("<mut>Spiel <txt>#" + (game.id() + 1));
+            l.add("<mut>Spieler <txt>" + game.humans() + "<dim>/<txt>" + game.maxPlayers());
             l.add("<mut>Brett <txt>" + game.leadingBoard().display);
             l.add("<mut>Runden <txt>" + game.leadingRounds());
             l.add(" ");
             l.add(s == GameState.COUNTDOWN ? "<mut>Start in <acc>" + Msg.time(game.countdown())
-                    : "<mut>Warte auf <txt>" + Math.max(0, game.minPlayers() - game.players().size()) + "<mut> Spieler …");
+                    : "<mut>Warte auf <txt>" + Math.max(0, game.minPlayers() - game.humans()) + "<mut> Spieler …");
             GamePlayer gp = game.player(p);
             if (gp != null && gp.color != null) l.add("<mut>Figur " + gp.color.tag() + gp.color.display);
         } else {
@@ -154,7 +160,7 @@ public final class Hud {
             for (GamePlayer gp : game.ranking()) {
                 place++;
                 boolean turn = game.currentTurnPlayer() == gp;
-                l.add((turn ? "<acc>▶ " : "<dim>" + place + ". ") + gp.color.tag() + Msg.esc(cut(gp.name))
+                l.add((turn ? "<acc>▶ " : "<dim>" + place + ". ") + gp.color.tag() + Msg.esc(cut(gp.name)) + (gp.bot ? "<dim>⚙" : "")
                         + " <star>★" + gp.stars + " <coin>●" + gp.coins);
                 if (l.size() >= 13) break;
             }
@@ -169,6 +175,6 @@ public final class Hud {
     }
 
     public void sidebarAll() {
-        for (Player p : Bukkit.getOnlinePlayers()) sidebar(p);
+        for (Player p : game.audience()) sidebar(p);
     }
 }

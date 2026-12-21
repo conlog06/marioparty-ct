@@ -83,7 +83,7 @@ public final class Network implements PluginMessageListener {
     public void addCoins(UUID id, long amount, String reason) {
         if (amount <= 0) return;
         if (plugin.lobby().coinsActive()) plugin.lobby().addCoins(id, amount, reason);
-        else plugin.stats().addWallet(id, amount);
+        else plugin.profiles().get(id).wallet += amount;
     }
 
     private void send(Player via, String type, Writer w) {
@@ -120,7 +120,7 @@ public final class Network implements PluginMessageListener {
                         out.writeUTF("MarioParty");
                         out.writeUTF(plugin.getPluginMeta().getVersion());
                         out.writeBoolean(true);
-                        out.writeUTF("aus (lokale stats.yml)");
+                        out.writeUTF(plugin.profiles().storeName());
                         out.writeUTF("");
                         out.writeUTF(carrier.getUniqueId().toString());
                     });
