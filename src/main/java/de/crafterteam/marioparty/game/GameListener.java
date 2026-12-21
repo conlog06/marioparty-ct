@@ -150,6 +150,11 @@ public final class GameListener implements Listener {
     public void onJump(PlayerJumpEvent e) {
         Player p = e.getPlayer();
         Game g = games().of(p);
+        if (g != null && g.intro() != null) {
+            GamePlayer me = g.player(p);
+            if (me != null) g.intro().jump(me);
+            return;
+        }
         if (g == null || g.turn() == null) return;
         GamePlayer gp = g.player(p);
         if (gp != null && g.turn().player() == gp && g.runnerOf(p) == null) g.turn().jump();
@@ -229,6 +234,7 @@ public final class GameListener implements Listener {
         Game g = games().of(p);
         GamePlayer gp = g == null ? null : g.player(p);
         // Aus der Welt gefallen → zurück
+        if (g != null && g.intro() != null) return;   // Start-Würfeln & Flug-Animation
         double floor = g != null && g.board() != null && gp != null && !g.state().lobby() ? g.board().field(gp.field).y : PartyWorld.Y;
         if (to.getY() < floor - 14) {
             if (g != null && g.board() != null && gp != null && !g.state().lobby()) p.teleport(g.standLocation(gp));

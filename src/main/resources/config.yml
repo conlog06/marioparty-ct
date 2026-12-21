@@ -13,6 +13,9 @@ countdown: 45
 countdown-full: 10
 
 # Brettspiel
+# Zu Beginn würfeln alle gleichzeitig um die Reihenfolge und fliegen dann aufs Startfeld
+order-roll: true
+order-roll-timeout: 15
 start-coins: 10
 star-cost: 20
 dice-max: 10

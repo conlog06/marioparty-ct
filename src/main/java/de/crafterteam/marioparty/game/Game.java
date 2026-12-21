@@ -58,6 +58,7 @@ public final class Game {
     private final Map<UUID, GamePlayer> players = new LinkedHashMap<>();
     private final Set<UUID> spectators = new LinkedHashSet<>();
     private final List<UUID> order = new ArrayList<>();
+    private OrderRoll intro;
     private final Map<UUID, String> boardVotes = new HashMap<>();
     private final Map<UUID, Integer> roundVotes = new HashMap<>();
     private final List<MinigameType> recent = new ArrayList<>();
@@ -152,6 +153,10 @@ public final class Game {
         return !state.lobby() && rounds > 0 && round > rounds - plugin.getConfig().getInt("final-rounds", 5);
     }
 
+    public OrderRoll intro() {
+        return intro;
+    }
+
     public Turn turn() {
         return turn;
     }
@@ -225,7 +230,11 @@ public final class Game {
         ticks++;
         if (board != null && (state == GameState.BOARD || state == GameState.ENDING) && ticks % 2 == 0) board.tick(ticks);
         if (turn != null) turn.tick();
-        if (ticks % 20 == 0) second();
+        if (intro != null) intro.tick();
+        if (ticks % 20 == 0) {
+            if (intro != null) intro.second();
+            second();
+        }
     }
 
     private boolean canStart() {
@@ -323,6 +332,7 @@ public final class Game {
         roundVotes.remove(p.getUniqueId());
         if (gp == null) return;
         Sidebar.remove(p);
+        if (intro != null) intro.remove(gp.id);
         int idx = order.indexOf(gp.id);
         order.remove(gp.id);
         if (idx >= 0 && idx < turnIndex) turnIndex--;
@@ -484,30 +494,64 @@ public final class Game {
         if (state != GameState.BUILDING) return;
         state = GameState.BOARD;
         order.clear();
-        order.addAll(players.keySet());
-        Collections.shuffle(order, random);
         int start = plugin.getConfig().getInt("start-coins", 10);
         for (GamePlayer gp : players.values()) {
             gp.field = board.start();
             gp.prevField = -1;
             gp.coins = start;
             gp.stars = 0;
-            if (gp.bot) {
-                spawnBotBody(gp);
-                continue;
-            }
             Player p = gp.player();
-            if (p == null) continue;
-            Hud.reset(p, GameMode.ADVENTURE);
-            p.teleport(standLocation(gp));
-            hud.boardHotbar(p, gp);
+            if (p != null) Hud.reset(p, GameMode.ADVENTURE);
         }
         int s0 = board.start();
         board.placeStar(Set.of(s0, board.next(s0), board.advance(s0, 2), board.advance(s0, 3)));
-        StringBuilder sb = new StringBuilder("<mut>Reihenfolge: ");
-        for (int i = 0; i < order.size(); i++)
-            sb.append(i == 0 ? "" : "<dim>, ").append(players.get(order.get(i)).tagName());
-        broadcast(sb.toString());
+        hud.sidebarAll();
+        if (!plugin.getConfig().getBoolean("order-roll", true)) {
+            List<UUID> shuffled = new ArrayList<>(players.keySet());
+            Collections.shuffle(shuffled, random);
+            for (UUID u : shuffled) {
+                GamePlayer gp = players.get(u);
+                if (gp.bot) spawnBotBody(gp);
+                else if (gp.player() != null) {
+                    gp.player().teleport(standLocation(gp));
+                    hud.boardHotbar(gp.player(), gp);
+                }
+            }
+            boardReady(shuffled);
+            return;
+        }
+        intro = new OrderRoll(plugin, this, () -> {
+            List<UUID> o = new ArrayList<>(intro.order());
+            intro = null;
+            boardReady(o);
+        });
+        intro.start();
+    }
+
+    /** Bot erscheint auf dem Brett (für die Start-Animation) */
+    void spawnBodyOnBoard(GamePlayer gp) {
+        if (gp.body == null || !gp.body.isValid()) spawnBotBody(gp);
+    }
+
+    private void boardReady(List<UUID> rolled) {
+        if (state != GameState.BOARD) return;
+        order.clear();
+        for (UUID u : rolled) if (players.containsKey(u)) order.add(u);
+        for (UUID u : players.keySet()) if (!order.contains(u)) order.add(u);
+        for (GamePlayer gp : players.values()) {
+            if (gp.bot) spawnBodyOnBoard(gp);
+            else if (gp.player() != null && (gp.player().getWorld() != board.field(gp.field).stand().getWorld()
+                    || gp.player().getLocation().distanceSquared(board.field(gp.field).stand()) > 20 * 20)) {
+                gp.player().teleport(standLocation(gp));
+                hud.boardHotbar(gp.player(), gp);
+            }
+        }
+        if (!plugin.getConfig().getBoolean("order-roll", true)) {
+            StringBuilder sb = new StringBuilder("<mut>Reihenfolge: ");
+            for (int i = 0; i < order.size(); i++)
+                sb.append(i == 0 ? "" : "<dim>, ").append(players.get(order.get(i)).tagName());
+            broadcast(sb.toString());
+        }
         broadcast("<mut>Spielt <txt>" + rounds + " Runden<mut>. Wer am Ende die meisten <star>★ Sterne<mut> hat, gewinnt!");
         for (Player p : audience()) {
             Msg.title(p, Msg.LOGO, board.color() + board.display() + " <dim>· <txt>" + rounds + " Runden", 60);
@@ -876,6 +920,8 @@ public final class Game {
 
     /** Zurück in den Wartebereich – nächste Runde kann direkt starten. */
     public void reset() {
+        if (intro != null) intro.cancel();
+        intro = null;
         if (turn != null) turn.abort();
         turn = null;
         if (minigame != null) minigame.abort();
