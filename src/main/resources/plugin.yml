@@ -1,0 +1,18 @@
+name: MarioParty
+version: '${project.version}'
+main: de.crafterteam.marioparty.MarioParty
+api-version: '26.3'
+author: Constantin
+description: Minecraft Party für das CrafterTeam-Netzwerk – Brettspiel mit Würfeln, Sternen, Shop und Minigames.
+softdepend: [LobbySystem]
+commands:
+  mp:
+    description: Minecraft Party
+    aliases: [marioparty, mparty, minecraftparty]
+permissions:
+  marioparty.admin:
+    description: Spiel starten/stoppen, Minigames testen, Wartebereich setzen
+    default: op
+  marioparty.vipstart:
+    description: Countdown auf 10 Sekunden verkürzen
+    default: op

@@ -1,0 +1,23 @@
+package de.crafterteam.marioparty.board;
+
+import org.bukkit.Material;
+
+/** Feldarten auf dem Spielbrett. */
+public enum FieldType {
+    START("<white>Start", "Start", Material.WHITE_CONCRETE, Material.QUARTZ_BLOCK),
+    BLUE("<#60A5FA>+3", "Blaues Feld", Material.BLUE_CONCRETE, Material.LIGHT_BLUE_CONCRETE),
+    RED("<#F87171>-3", "Rotes Feld", Material.RED_CONCRETE, Material.RED_TERRACOTTA),
+    EVENT("<#4ADE80>?", "Ereignisfeld", Material.LIME_CONCRETE, Material.GREEN_CONCRETE),
+    SHOP("<#FBBF24>Shop", "Shop", Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE),
+    DUEL("<#E879F9>⚔", "Duellfeld", Material.BLACK_CONCRETE, Material.MAGENTA_CONCRETE);
+
+    public final String label, display;
+    public final Material outer, inner;
+
+    FieldType(String label, String display, Material outer, Material inner) {
+        this.label = label;
+        this.display = display;
+        this.outer = outer;
+        this.inner = inner;
+    }
+}

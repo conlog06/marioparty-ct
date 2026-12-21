@@ -1,0 +1,175 @@
+package de.crafterteam.marioparty.game;
+
+import de.crafterteam.marioparty.MarioParty;
+import de.crafterteam.marioparty.board.Board;
+import de.crafterteam.marioparty.util.Items;
+import de.crafterteam.marioparty.util.Msg;
+import de.crafterteam.marioparty.util.Sidebar;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Hotbars, Rüstung in Figurfarbe, Seitenleiste und schwebende Texte. */
+public final class Hud {
+
+    private final MarioParty plugin;
+    private final Game game;
+
+    Hud(MarioParty plugin, Game game) {
+        this.plugin = plugin;
+        this.game = game;
+    }
+
+    /** Spieler komplett zurücksetzen (Inventar, Effekte, Leben, Modus). */
+    public static void reset(Player p, GameMode mode) {
+        p.getInventory().clear();
+        p.getInventory().setArmorContents(null);
+        for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
+        var max = p.getAttribute(Attribute.MAX_HEALTH);
+        p.setHealth(max == null ? 20 : max.getValue());
+        p.setFoodLevel(20);
+        p.setSaturation(5);
+        p.setFireTicks(0);
+        p.setFallDistance(0);
+        p.setExp(0);
+        p.setLevel(0);
+        p.setVelocity(new Vector());
+        p.setGameMode(mode);
+        p.setAllowFlight(false);
+        p.setFlying(false);
+        p.setGlowing(false);
+        p.setInvisible(false);
+        p.setCollidable(false);
+    }
+
+    public void waitingHotbar(Player p, GamePlayer gp) {
+        PlayerInventory inv = p.getInventory();
+        inv.clear();
+        inv.setItem(0, armor(Items.model(Items.make(Material.LEATHER_CHESTPLATE, "figure", "<acc><b>Figur wählen",
+                "<mut>Deine Farbe auf dem Brett", "", "<dim>» Rechtsklick"), "figure"), gp == null ? null : gp.color));
+        inv.setItem(1, Items.model(Items.make(Material.FILLED_MAP, "vote_board", "<pri><b>Brett-Abstimmung",
+                "<mut>Auf welchem Brett wird gespielt?", "", "<dim>» Rechtsklick"), "vote_board"));
+        inv.setItem(2, Items.model(Items.make(Material.CLOCK, "vote_rounds", "<info><b>Rundenzahl",
+                "<mut>Wie viele Runden?", "", "<dim>» Rechtsklick"), "vote_rounds"));
+        inv.setItem(4, Items.model(Items.make(Material.BOOK, "info", "<ok><b>So geht's",
+                "<mut>Regeln, Felder & Items", "", "<dim>» Rechtsklick"), "info"));
+        if (plugin.network().lobbyConfigured())
+            inv.setItem(8, Items.model(Items.make(Material.RED_BED, "leave", "<bad><b>Zur Lobby", "<dim>» Rechtsklick"), "leave"));
+        plugin.pack().apply(p);
+    }
+
+    public void boardHotbar(Player p, GamePlayer gp) {
+        PlayerInventory inv = p.getInventory();
+        inv.clear();
+        inv.setItem(0, Items.model(Items.make(Material.QUARTZ_BLOCK, "dice", "<txt><b>Würfel",
+                "<mut>Wenn du dran bist: würfeln", "", "<dim>» Rechtsklick"), "dice"));
+        inv.setItem(1, Items.model(Items.make(Material.BUNDLE, "bag", "<ok><b>Item-Tasche",
+                "<mut>Deine Items (" + gp.items.size() + "/" + GamePlayer.MAX_ITEMS + ")", "", "<dim>» Rechtsklick"), "bag"));
+        inv.setItem(2, Items.model(Items.make(Material.GOLD_INGOT, "ranking", "<star><b>Rangliste",
+                "<mut>Sterne, Münzen, Items", "", "<dim>» Rechtsklick"), "ranking"));
+        inv.setItem(4, Items.model(Items.make(Material.BOOK, "info", "<ok><b>So geht's", "<dim>» Rechtsklick"), "info"));
+        if (plugin.network().lobbyConfigured())
+            inv.setItem(8, Items.model(Items.make(Material.RED_BED, "leave", "<bad><b>Spiel verlassen", "<dim>» Rechtsklick"), "leave"));
+        dress(p, gp.color);
+        plugin.pack().apply(p);
+    }
+
+    /** Lederrüstung (Brust + Schuhe) in der Figurfarbe */
+    public void dress(Player p, PlayerColor color) {
+        if (color == null) return;
+        p.getInventory().setChestplate(armor(new ItemStack(Material.LEATHER_CHESTPLATE), color));
+        p.getInventory().setBoots(armor(new ItemStack(Material.LEATHER_BOOTS), color));
+        p.playerListName(Msg.mm(color.tag() + "■ <txt>" + p.getName()));
+    }
+
+    private static ItemStack armor(ItemStack it, PlayerColor color) {
+        if (color != null && it.getItemMeta() instanceof LeatherArmorMeta m) {
+            m.setColor(color.color());
+            m.setUnbreakable(true);
+            it.setItemMeta(m);
+        }
+        return it;
+    }
+
+    public static void setDiceGlow(Player p, boolean on) {
+        ItemStack it = p.getInventory().getItem(0);
+        if (it != null && "dice".equals(Items.tag(it))) Items.glow(it, on);
+    }
+
+    // ── Schwebender Text ("+3", "-5" …) ─────────────────────────
+
+    public void floating(Location at, String text, int ticks) {
+        TextDisplay d = at.getWorld().spawn(at, TextDisplay.class, t -> {
+            t.text(Msg.mm(text));
+            t.setBillboard(Display.Billboard.CENTER);
+            t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            t.setShadowed(true);
+            t.setTeleportDuration(ticks);
+            t.addScoreboardTag(Board.TAG);
+            t.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(1.8f), new AxisAngle4f()));
+        });
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (d.isValid()) d.teleport(at.clone().add(0, 0.9, 0));
+        }, 2L);
+        Bukkit.getScheduler().runTaskLater(plugin, d::remove, ticks + 4L);
+    }
+
+    // ── Seitenleiste ─────────────────────────────────────────────
+
+    public void sidebar(Player p) {
+        List<String> l = new ArrayList<>();
+        GameState s = game.state();
+        l.add("<dim>────────────");
+        if (s.lobby()) {
+            l.add("<mut>Spieler <txt>" + game.players().size() + "<dim>/<txt>" + game.maxPlayers());
+            l.add("<mut>Brett <txt>" + game.leadingBoard().display);
+            l.add("<mut>Runden <txt>" + game.leadingRounds());
+            l.add(" ");
+            l.add(s == GameState.COUNTDOWN ? "<mut>Start in <acc>" + Msg.time(game.countdown())
+                    : "<mut>Warte auf <txt>" + Math.max(0, game.minPlayers() - game.players().size()) + "<mut> Spieler …");
+            GamePlayer gp = game.player(p);
+            if (gp != null && gp.color != null) l.add("<mut>Figur " + gp.color.tag() + gp.color.display);
+        } else {
+            l.add("<mut>Runde <txt>" + Math.max(1, Math.min(game.round(), game.rounds())) + "<dim>/<txt>" + game.rounds()
+                    + (game.finalRounds() ? " <bad><b>ENDSPURT" : ""));
+            if (game.board() != null) l.add("<mut>Brett " + game.board().map().color + game.board().map().display);
+            l.add(" ");
+            int place = 0;
+            for (GamePlayer gp : game.ranking()) {
+                place++;
+                boolean turn = game.currentTurnPlayer() == gp;
+                l.add((turn ? "<acc>▶ " : "<dim>" + place + ". ") + gp.color.tag() + Msg.esc(cut(gp.name))
+                        + " <star>★" + gp.stars + " <coin>●" + gp.coins);
+                if (l.size() >= 13) break;
+            }
+        }
+        l.add("<dim>────────────");
+        l.add("<gradient:#22D3EE:#A78BFA>CrafterTeam");
+        Sidebar.show(p, l);
+    }
+
+    private static String cut(String name) {
+        return name.length() > 11 ? name.substring(0, 10) + "…" : name;
+    }
+
+    public void sidebarAll() {
+        for (Player p : Bukkit.getOnlinePlayers()) sidebar(p);
+    }
+}

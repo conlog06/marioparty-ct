@@ -1,0 +1,66 @@
+# ─────────────────────────────────────────────────────────────
+#  Minecraft Party – CrafterTeam   (Paper 26.3)
+# ─────────────────────────────────────────────────────────────
+
+# Spieler pro Runde
+min-players: 2
+max-players: 8
+# Countdown im Wartebereich (Sekunden), bei vollem Server
+countdown: 45
+countdown-full: 10
+
+# Brettspiel
+start-coins: 10
+star-cost: 20
+dice-max: 10
+# Zur Abstimmung im Wartebereich
+rounds-options: [10, 15, 20]
+default-rounds: 10
+# Letzte X Runden: Endspurt, blaue/rote Felder zählen doppelt
+final-rounds: 5
+# Sekunden, bis automatisch gewürfelt wird
+turn-timeout: 25
+# Münzen für Platz 1, 2, 3 … im Minigame
+minigame-rewards: [10, 6, 4, 2, 1]
+# Bonussterne am Ende (Minigame-Star, Lauf-Star, Glückspilz-Star)
+bonus-stars: true
+# Einsatz pro Spieler bei einem Duell
+duel-stake: 10
+# Minigames ausschalten, z. B. [zombies, hideandseek]
+# IDs: spleef, tntrun, sumo, hotpotato, parkour, colorrush, cookies, zombies, hideandseek, missiles
+disabled-minigames: []
+
+# Belohnungen ins Lobby-Guthaben (LobbySystem) bzw. lokal
+rewards:
+  coins:
+    place-1: 100
+    place-2: 60
+    place-3: 40
+    participation: 20
+    per-star: 10
+  xp:
+    win: 150
+    participation: 50
+
+# Eigener Wartebereich (Format: welt,x,y,z,yaw,pitch). Leer = eingebauter Wartebereich in der Party-Welt.
+# Setzen mit /mp setlobby
+waiting-spawn: ""
+
+network:
+  # Server-Name des Lobby-Servers im BungeeCord (für "Zur Lobby" und nach dem Spiel). Leer = zurück in den Wartebereich.
+  lobby-server: "lobby"
+
+lobbysystem:
+  enabled: true
+  game-id: marioparty
+
+resource-pack:
+  enabled: true
+  required: false
+  # Eigene URL (z. B. mc-packs.net). Leer = eingebauter Mini-Webserver.
+  url: ""
+  sha1: ""
+  host:
+    public-address: ""
+    port: 8168
+  prompt: "<gold>Minecraft-Party-Pack <gray>– eigene Menüs, Würfel und Sounds"
