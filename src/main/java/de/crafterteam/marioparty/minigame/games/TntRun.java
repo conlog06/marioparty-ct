@@ -50,7 +50,6 @@ public final class TntRun extends Minigame {
         return run.floorY() - 2 * 6 - 4;
     }
 
-    @Override
     private final de.crafterteam.marioparty.minigame.PowerUps powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, 10, 6, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP, de.crafterteam.marioparty.minigame.PowerUps.Type.FEATHER, de.crafterteam.marioparty.minigame.PowerUps.Type.BLINDNESS);
 
     @Override
