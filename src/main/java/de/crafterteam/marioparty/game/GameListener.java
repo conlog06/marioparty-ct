@@ -165,6 +165,8 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onInteractEntity(PlayerInteractEntityEvent e) {
+        MinigameRunner run = games().runnerOf(e.getPlayer());
+        if (run != null && run.running() && e.getHand() == EquipmentSlot.HAND) run.minigame().onInteractEntity(e.getPlayer(), e.getRightClicked());
         if (partyWorld(e.getPlayer().getWorld()) && !admin(e.getPlayer())) e.setCancelled(true);
     }
 
@@ -294,24 +296,31 @@ public final class GameListener implements Listener {
 
     // ── Blöcke ───────────────────────────────────────────────────
 
-    @EventHandler(priority = EventPriority.HIGH)
+    /** HIGHEST: im Minigame entscheidet nur das Minigame – auch wenn ein anderes Plugin (Lobby-/Bauschutz) vorher abgebrochen hat */
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onBreak(BlockBreakEvent e) {
         Player p = e.getPlayer();
         MinigameRunner run = games().runnerOf(p);
         if (run != null) {
-            if (!(run.running() && run.isAlive(p) && run.minigame().onBreak(p, e.getBlock()))) e.setCancelled(true);
-            else e.setDropItems(false);
+            boolean ok = run.running() && run.isAlive(p) && run.minigame().onBreak(p, e.getBlock());
+            e.setCancelled(!ok);
+            if (ok) {
+                e.setDropItems(false);
+                e.setExpToDrop(0);
+            }
             return;
         }
         if (partyWorld(p.getWorld()) && !admin(p)) e.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlace(BlockPlaceEvent e) {
         Player p = e.getPlayer();
         MinigameRunner run = games().runnerOf(p);
         if (run != null) {
-            if (!(run.running() && run.isAlive(p) && run.minigame().onPlace(p, e.getBlockPlaced()))) e.setCancelled(true);
+            boolean ok = run.running() && run.isAlive(p) && run.minigame().onPlace(p, e.getBlockPlaced());
+            e.setCancelled(!ok);
+            if (ok) e.setBuild(true);
             return;
         }
         if (partyWorld(p.getWorld()) && !admin(p)) e.setCancelled(true);

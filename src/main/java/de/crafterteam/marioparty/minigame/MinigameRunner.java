@@ -479,7 +479,8 @@ public final class MinigameRunner {
         } catch (RuntimeException e) {
             plugin.getLogger().warning("Minigame-Auswertung fehlgeschlagen: " + e);
         }
-        if (mg.lastStanding()) for (UUID u : alive) score.put(u, eliminatedCount + 1);
+        // Überlebende vor allen Ausgeschiedenen; untereinander zählen ihre Punkte (z. B. Kills)
+        if (mg.lastStanding()) for (UUID u : alive) score.put(u, (eliminatedCount + 1) * 10000 + Math.max(0, score.getOrDefault(u, 0)));
         List<List<UUID>> placements = teams() ? teamPlacements() : placements();
         List<UUID> winners = placements.isEmpty() ? List.of() : placements.get(0);
         StringBuilder names = new StringBuilder();

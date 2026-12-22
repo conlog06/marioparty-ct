@@ -51,7 +51,16 @@ public final class TntRun extends Minigame {
     }
 
     @Override
+    private final de.crafterteam.marioparty.minigame.PowerUps powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, 10, 6, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP, de.crafterteam.marioparty.minigame.PowerUps.Type.FEATHER, de.crafterteam.marioparty.minigame.PowerUps.Type.BLINDNESS);
+
+    @Override
+    public void cleanup() {
+        powerUps.cleanup();
+    }
+
+    @Override
     public void tick(int t) {
+        powerUps.tick(t, run.floorY());
         if (t > 40 && t % 2 == 0) {
             for (Player p : run.alive()) {
                 Location l = p.getLocation();

@@ -22,6 +22,17 @@ public final class Sumo extends Minigame {
         super(run);
     }
 
+    private final de.crafterteam.marioparty.minigame.PowerUps powerUps;
+
+    {
+        powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, 5, 7, de.crafterteam.marioparty.minigame.PowerUps.Type.SUPER_STICK, de.crafterteam.marioparty.minigame.PowerUps.Type.HEAVY, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP);
+    }
+
+    @Override
+    public void cleanup() {
+        powerUps.cleanup();
+    }
+
     @Override
     public void build(Builder b, World w, int cx, int y, int cz) {
         b.disk(w, cx, y, cz, 7.5, Material.SMOOTH_QUARTZ);
@@ -45,6 +56,7 @@ public final class Sumo extends Minigame {
     public void onDamage(Player victim, EntityDamageEvent e) {
         if (run.running() && e instanceof EntityDamageByEntityEvent ev && ev.getDamager() instanceof Player d && run.isAlive(d)) {
             e.setDamage(0);
+            de.crafterteam.marioparty.minigame.PowerUps.useStick(d);
             return;
         }
         e.setCancelled(true);
@@ -52,6 +64,7 @@ public final class Sumo extends Minigame {
 
     @Override
     public void tick(int t) {
+        powerUps.tick(t, run.floorY());
         // ab 45 s alle 8 s einen Ring abtragen (bis Radius 3)
         if (t >= 45 * 20 && t % (8 * 20) == 0 && radius > 3) {
             int cx = run.cx(), cz = run.cz(), y = run.floorY();

@@ -104,6 +104,10 @@ public abstract class Minigame {
     public void onEntityDeath(EntityDeathEvent e) {
     }
 
+    /** Rechtsklick auf eine Entity (z. B. Händler) */
+    public void onInteractEntity(Player p, org.bukkit.entity.Entity e) {
+    }
+
     /** Schaden an einem Nicht-Spieler in der Arena (z. B. Boss) */
     public void onEntityDamage(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
     }
