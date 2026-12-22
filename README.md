@@ -31,6 +31,19 @@ Eigene Menü-Texturen, Icons, 3D-Hüte und Sounds über das mitgelieferte Resour
 | Geisterschloss | 30 + 4 | Tote Bäume, Grabsteine, Seelenlaternen |
 | CrafterTeam-Stadt | 28 + 4 | Häuser, Laternen, Drachenstatuen |
 
+## Wettrennen (wie MC Party auf Cytooxien)
+Auf Brettern mit `race: true` (alle Voxel-Party-Bretter) gewinnt, wer zuerst im **Ziel** ist – keine Sterne, keine Münzen.
+- Normaler Würfel 1–6. Die besten 3 jedes Minigames bekommen einen Zusatzwürfel für den nächsten Wurf:
+  **Gold** (4–6), **Silber** (2–5), **Bronze** (1–3). Duell-Sieger bekommen einen Goldwürfel.
+- Zu Beginn würfeln alle gleichzeitig um die Reihenfolge, das Ziel ist mit einer Fahne markiert.
+- Ereignisfelder ±1–4, Rot −2, Glück (vor/Würfel/Item), Pech (zurück/Würfel weg), Chance Time (Platztausch), Geist (Tausch mit dem Führenden), Drache −5.
+- Ziel automatisch = am weitesten vom Start entfernt, oder `goal: <Feld>` in der Brett-Datei. Alle Bretter: `race.all-boards: true`.
+
+## Wartebereich
+Hotbar wie bei MC Party: **Minispielabstimmung** (bis zu 3 Favoriten, die beliebtesten 5 kommen bevorzugt dran),
+**Spielerklärung** (Buch), Map-Abstimmung, Figur, Kosmetik, Profil, Verlassen. Dazu ein wechselnder **Hinweis**-Text
+(`lobby-hints`), die Countdown-Leiste oben („Das Spiel startet in …“) und das Scoreboard mit Map, Feldern und Modus.
+
 ## Selbst laufen
 Wie bei Cytooxien: Nach dem Wurf läufst du **selbst** über das Brett. Felder sind runde Plattformen mit Rand, die Wege dazwischen sind begrenzt.
 Jedes betretene Feld zählt runter, an Abzweigungen läufst du einfach den Weg, den du willst – rückwärts geht nicht.
