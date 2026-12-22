@@ -85,7 +85,10 @@ public final class GameManager {
 
     public void handleJoin(Player p) {
         plugin.pack().send(p);
+        for (Game running : games)
+            if (running.isAway(p.getUniqueId()) && running.rejoin(p)) return;
         Game g = bestJoinable();
+        if (g != null) plugin.network().requestParty(p);
         if (g != null) g.join(p);
         else games.get(0).spectate(p);
     }
@@ -101,7 +104,7 @@ public final class GameManager {
             Msg.send(p, "<mut>Du bist schon in Spiel <txt>#" + (target.id() + 1) + "<mut>.");
             return;
         }
-        if (current != null) current.handleQuit(p);
+        if (current != null) current.leave(p);
         if (target.joinable()) target.join(p);
         else target.spectate(p);
     }

@@ -372,9 +372,9 @@ public final class BoardEditor {
             m.put(Material.RED_CONCRETE, FieldType.RED);
             m.put(Material.LIME_CONCRETE, FieldType.EVENT);
             m.put(Material.ORANGE_CONCRETE, FieldType.DUEL);
-            m.put(Material.PINK_CONCRETE, FieldType.EVENT);
-            m.put(Material.PURPLE_CONCRETE, FieldType.DRAGON);
-            m.put(Material.RAW_IRON_BLOCK, FieldType.GHOST);
+            m.put(Material.PINK_CONCRETE, FieldType.LUCKY);
+            m.put(Material.PURPLE_CONCRETE, FieldType.UNLUCKY);
+            m.put(Material.RAW_IRON_BLOCK, FieldType.CHANCE);
         }
         return m;
     }

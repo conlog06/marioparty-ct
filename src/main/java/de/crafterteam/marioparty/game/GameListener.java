@@ -90,6 +90,7 @@ public final class GameListener implements Listener {
     public void onQuit(PlayerQuitEvent e) {
         e.quitMessage(null);
         games().handleQuit(e.getPlayer());
+        plugin.music().forget(e.getPlayer().getUniqueId());
         plugin.profiles().unload(e.getPlayer().getUniqueId());
     }
 
@@ -257,7 +258,12 @@ public final class GameListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player p)) {
-            if (partyWorld(e.getEntity().getWorld()) && e.getEntity().getScoreboardTags().contains("marioparty")) e.setCancelled(true);
+            if (!partyWorld(e.getEntity().getWorld())) return;
+            if (e.getEntity().getScoreboardTags().contains("marioparty")) e.setCancelled(true);
+            else if (e instanceof EntityDamageByEntityEvent ev) {
+                MinigameRunner run = games().runnerAt(e.getEntity().getLocation());
+                if (run != null) run.minigame().onEntityDamage(ev);
+            }
             return;
         }
         if (!partyWorld(p.getWorld())) return;

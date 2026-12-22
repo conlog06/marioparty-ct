@@ -11,7 +11,10 @@ public enum FieldType {
     SHOP("<#FBBF24>Shop", "Shop", Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE),
     DUEL("<#E879F9>⚔", "Duellfeld", Material.BLACK_CONCRETE, Material.MAGENTA_CONCRETE),
     GHOST("<#C4B5FD>Geist", "Geisterfeld", Material.PURPLE_CONCRETE, Material.WHITE_STAINED_GLASS),
-    DRAGON("<#DC2626>Drache", "Drachenfeld", Material.NETHER_BRICKS, Material.CRIMSON_NYLIUM);
+    DRAGON("<#DC2626>Drache", "Drachenfeld", Material.NETHER_BRICKS, Material.CRIMSON_NYLIUM),
+    LUCKY("<#F9A8D4>Glück", "Glücksfeld", Material.PINK_CONCRETE, Material.PINK_GLAZED_TERRACOTTA),
+    UNLUCKY("<#A78BFA>Pech", "Pechfeld", Material.GRAY_CONCRETE, Material.BLACKSTONE),
+    CHANCE("<#FDE047>Chance", "Chance Time", Material.GOLD_BLOCK, Material.YELLOW_GLAZED_TERRACOTTA);
 
     public final String label, display;
     public final Material outer, inner;

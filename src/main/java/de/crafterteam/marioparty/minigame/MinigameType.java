@@ -3,6 +3,7 @@ package de.crafterteam.marioparty.minigame;
 import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.minigame.games.Archery;
 import de.crafterteam.marioparty.minigame.games.BedWarsMini;
+import de.crafterteam.marioparty.minigame.games.BossFight;
 import de.crafterteam.marioparty.minigame.games.ColorRush;
 import de.crafterteam.marioparty.minigame.games.CookieClicker;
 import de.crafterteam.marioparty.minigame.games.ElytraRace;
@@ -78,7 +79,17 @@ public enum MinigameType {
             "Wolle bauen · Schwert & Schere · Betten abbauen"),
     SPEEDBUILD("speedbuild", "Schnell-Bau", "Bau es nach!", Material.BRICKS, 1, true, false, SpeedBuild::new,
             "Mini-WorldEvolution: Bau die Vorlage auf deiner Plattform so schnell wie möglich nach.",
-            "Blöcke aus der Hotbar setzen · Linksklick: abbauen");
+            "Blöcke aus der Hotbar setzen · Linksklick: abbauen"),
+
+    // ── Finale ───────────────────────────────────────────────────
+    BOSS("boss", "Boss-Finale", "Alle gegen den Riesen-Ravager!", Material.RAVAGER_SPAWN_EGG, 1, false, false, BossFight::new,
+            "Das große Finale: Gemeinsam gegen den Boss. Wer am meisten Schaden macht, gewinnt – der letzte Treffer gibt Bonus.",
+            "Schwert & Bogen · Schockwelle ausweichen!");
+
+    /** Minigames, die auch als 1-gegen-3 laufen (der Einzelne ist allein im Team) */
+    public boolean oneVsThree() {
+        return this == HIDEANDSEEK || team && this != BOSS;
+    }
 
     public final String id, display, tagline, description, controls;
     public final Material icon;
@@ -109,13 +120,26 @@ public enum MinigameType {
         return null;
     }
 
+    /** Für 1-gegen-3 */
+    public static MinigameType pickOneVsThree(MarioParty plugin, List<MinigameType> recent, Random random) {
+        List<String> disabled = new ArrayList<>();
+        for (String s : plugin.getConfig().getStringList("disabled-minigames")) disabled.add(s.toLowerCase(Locale.ROOT));
+        List<MinigameType> options = new ArrayList<>();
+        for (MinigameType t : values()) if (t.oneVsThree() && !disabled.contains(t.id)) options.add(t);
+        if (options.isEmpty()) return null;
+        List<MinigameType> fresh = new ArrayList<>(options);
+        fresh.removeAll(recent);
+        List<MinigameType> from = fresh.isEmpty() ? options : fresh;
+        return from.get(random.nextInt(from.size()));
+    }
+
     /** Zufälliges passendes Minigame, kürzlich gespielte möglichst vermeiden */
     public static MinigameType pick(MarioParty plugin, int players, boolean duel, boolean team, List<MinigameType> recent, Random random) {
         List<String> disabled = new ArrayList<>();
         for (String s : plugin.getConfig().getStringList("disabled-minigames")) disabled.add(s.toLowerCase(Locale.ROOT));
         List<MinigameType> options = new ArrayList<>();
         for (MinigameType t : values()) {
-            if (disabled.contains(t.id) || players < t.minPlayers || duel && !t.duel || team && !t.team) continue;
+            if (t == BOSS || disabled.contains(t.id) || players < t.minPlayers || duel && !t.duel || team && !t.team) continue;
             options.add(t);
         }
         if (options.isEmpty()) return null;

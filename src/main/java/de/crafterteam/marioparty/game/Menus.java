@@ -199,13 +199,14 @@ public final class Menus {
         PartyItem[] items = PartyItem.values();
         for (int i = 0; i < items.length && i < slots.length; i++) {
             PartyItem item = items[i];
-            boolean afford = gp.coins >= item.price, room = gp.items.size() < GamePlayer.MAX_ITEMS;
+            int price = game.price(item);
+            boolean afford = gp.coins >= price, room = gp.items.size() < GamePlayer.MAX_ITEMS;
             ItemStack it = Items.model(Items.make(item.material, null, "<ok><b>" + item.display, "<mut>" + item.description, "",
-                    "<mut>Preis: <coin>" + item.price + " ●",
+                    "<mut>Preis: <coin>" + price + " ●" + (price < item.price ? " <dim><st>" + item.price + "</st> <ok>Ausverkauf!" : ""),
                     !room ? "<bad>Tasche voll" : afford ? "<acc>» Klicken zum Kaufen" : "<bad>Zu wenig Münzen"), item.model);
             g.set(slots[i], it, afford && room ? pl -> {
-                if (gp.coins < item.price || gp.items.size() >= GamePlayer.MAX_ITEMS) return;
-                game.addCoins(gp, -item.price);
+                if (gp.coins < price || gp.items.size() >= GamePlayer.MAX_ITEMS) return;
+                game.addCoins(gp, -price);
                 gp.items.add(item);
                 pl.playSound(pl.getLocation(), Sound.ENTITY_VILLAGER_YES, 1f, 1.1f);
                 Msg.broadcast(game.online(), gp.tagName() + " <mut>kauft <ok>" + item.display + "<mut>.");

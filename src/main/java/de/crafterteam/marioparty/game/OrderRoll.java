@@ -138,7 +138,7 @@ public class OrderRoll {
             if (results.containsKey(gp.id)) continue;
             if (gp.bot) {
                 // Bots würfeln leicht versetzt
-                if (ticks == 30 + 7 * (Math.abs(gp.id.hashCode()) % 6)) {
+                if (ticks >= 30 + 7 * (Math.abs(gp.id.hashCode()) % 6)) {
                     int v = take();
                     results.put(gp.id, v);
                     game.broadcast(gp.tagName() + " <mut>würfelt <acc><b>" + v + "</b><mut>.");

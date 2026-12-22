@@ -13,6 +13,51 @@ countdown: 45
 countdown-full: 10
 
 # Brettspiel
+# ── Neu in 2.4 ───────────────────────────────────────────────
+# Versteckte Blöcke: Chance pro Landung, Anteil Stern/Item (Rest = Münzen)
+hidden-block:
+  chance: 0.07
+  star-percent: 10
+  item-percent: 30
+# Brett-Ereignisse zu Rundenbeginn (ab Runde 2)
+board-events:
+  chance: 0.3
+# Minigame-Roulette vor jedem Minigame
+minigame-roulette: true
+# 1-gegen-3 (bei genau 4 echten Spielern), zusätzlich zu team-chance
+one-vs-three-chance: 0.2
+# Wetten im Minigame-Menü (Jeder gegen jeden ab 3 Spielern)
+bets:
+  enabled: true
+  amount: 5
+  multiplier: 3
+# Boss-Kampf als Minigame der letzten Runde
+boss-finale:
+  enabled: true
+  health-per-player: 120
+  kill-bonus: 30
+# Siegerehrung: Höhe des Podests über dem Startfeld
+podium:
+  height: 24
+# Rausgeflogen? Ein Bot spielt weiter, bis der Spieler wieder joint
+reconnect:
+  enabled: true
+# Partys (BungeeSystem 1.12.5+) landen im selben Spiel
+party:
+  keep-together: true
+# Hintergrundmusik auf dem Brett (Ressourcenpaket, Kategorie Musik/Schallplatten)
+music:
+  enabled: true
+  volume: 0.5
+# Monatliche Saison mit Bestenliste und Coins für die Top-Plätze
+season:
+  enabled: true
+  points: [10, 6, 4, 2]
+  points-per-star: 1
+  rewards-enabled: true
+  # Coins für Platz 1, 2, 3 … (nur EIN Server mit gemeinsamer MySQL sollte belohnen)
+  rewards: [1000, 600, 400, 200, 200, 100, 100, 100, 100, 100]
+
 # Zu Beginn würfeln alle gleichzeitig um die Reihenfolge und fliegen dann aufs Startfeld
 order-roll: true
 order-roll-timeout: 15

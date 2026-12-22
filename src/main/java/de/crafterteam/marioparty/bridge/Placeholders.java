@@ -54,6 +54,18 @@ public final class Placeholders extends PlaceholderExpansion {
         if (op == null) return "";
         Profile pr = plugin.profiles().get(op.getUniqueId());
         String key = params.toLowerCase(Locale.ROOT);
+        // %mp_season_top_1_name% / %mp_season_top_1_points%
+        if (key.startsWith("season_top_")) {
+            String[] parts = key.split("_");
+            try {
+                int n = Integer.parseInt(parts[2]) - 1;
+                var top = plugin.seasons().cachedTop();
+                if (n < 0 || n >= top.size()) return "-";
+                return parts.length > 3 && parts[3].equals("points") ? String.valueOf(top.get(n).getValue()) : top.get(n).getKey();
+            } catch (RuntimeException e) {
+                return "";
+            }
+        }
         switch (key) {
             case "wins" -> {
                 return String.valueOf(pr.wins);
@@ -78,6 +90,12 @@ public final class Placeholders extends PlaceholderExpansion {
             }
             case "achievements" -> {
                 return String.valueOf(pr.achievements.size());
+            }
+            case "season_points" -> {
+                return String.valueOf(de.crafterteam.marioparty.profile.Seasons.current().equals(pr.seasonKey) ? pr.seasonPoints : 0);
+            }
+            case "season" -> {
+                return de.crafterteam.marioparty.profile.Seasons.display(de.crafterteam.marioparty.profile.Seasons.current());
             }
             default -> {
             }

@@ -79,7 +79,8 @@ public final class HideAndSeekMini extends Minigame {
     @Override
     public void start() {
         List<Player> all = run.alive();
-        Player s = all.get(run.game().random().nextInt(all.size()));
+        Player s = run.solo() != null && org.bukkit.Bukkit.getPlayer(run.solo()) != null && all.contains(org.bukkit.Bukkit.getPlayer(run.solo()))
+                ? org.bukkit.Bukkit.getPlayer(run.solo()) : all.get(run.game().random().nextInt(all.size()));
         seeker = s.getUniqueId();
         for (Player p : all) {
             if (p == s) {

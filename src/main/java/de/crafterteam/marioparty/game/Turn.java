@@ -527,7 +527,7 @@ public final class Turn {
     }
 
     private void starPrompt() {
-        int cost = plugin.getConfig().getInt("star-cost", 20);
+        int cost = game.starCost(gp);
         Player p = p();
         if (gp.coins < cost) {
             if (p != null) {
@@ -551,6 +551,7 @@ public final class Turn {
 
     private void buyStar(int cost) {
         game.addCoins(gp, -cost);
+        gp.starDiscount = false;
         gp.starsBought++;
         game.giveStar(gp, "hat einen Stern gekauft!");
         board().placeStar(Set.of(gp.field));
@@ -568,10 +569,10 @@ public final class Turn {
         if (gp.bot) {
             int keep = plugin.getConfig().getInt("star-cost", 20);
             List<PartyItem> affordable = new ArrayList<>();
-            for (PartyItem i : PartyItem.values()) if (gp.coins - i.price >= keep || gp.stars > 2 && gp.coins >= i.price) affordable.add(i);
+            for (PartyItem i : PartyItem.values()) if (gp.coins - game.price(i) >= keep || gp.stars > 2 && gp.coins >= game.price(i)) affordable.add(i);
             if (!affordable.isEmpty() && game.random().nextBoolean()) {
                 PartyItem i = affordable.get(game.random().nextInt(affordable.size()));
-                game.addCoins(gp, -i.price);
+                game.addCoins(gp, -game.price(i));
                 gp.items.add(i);
                 game.broadcast(gp.tagName() + " <mut>kauft <ok>" + i.display + "<mut>.");
             }
@@ -591,19 +592,35 @@ public final class Turn {
             finish();
             return;
         }
-        Field f = board().field(gp.field);
         game.placeOn(gp, gp.field);
+        if (!Specials.hiddenBlock(plugin, game, gp, this::landEffect)) landEffect();
+    }
+
+    private void landEffect() {
+        if (phase == Phase.DONE) return;
+        if (!gp.present()) {
+            finish();
+            return;
+        }
+        Field f = board().field(gp.field);
         int mult = game.finalRounds() ? 2 : 1;
         Player p = p();
         switch (f.type) {
             case BLUE -> {
-                game.addCoins(gp, 3 * mult);
+                game.addCoins(gp, 3 * mult * game.roundMods().blue);
                 later(30);
             }
             case RED -> {
-                game.addCoins(gp, -3 * mult);
+                gp.reds++;
+                gp.coinsLost -= game.addCoins(gp, -3 * mult * game.roundMods().red);
                 later(30);
             }
+            case LUCKY -> Specials.lucky(plugin, game, gp, () -> later(10));
+            case UNLUCKY -> {
+                gp.reds++;
+                Specials.unlucky(plugin, game, gp, () -> later(10));
+            }
+            case CHANCE -> Specials.chance(plugin, game, gp, () -> later(10));
             case EVENT -> {
                 gp.events++;
                 Events.run(plugin, game, gp, () -> later(20));

@@ -498,11 +498,121 @@ def end():
     return notes([72, 67, 64, 60], .12, "sine", .5)
 
 
+def chance():
+    return notes([72, 76, 79, 84, 0, 84, 88, 91, 96], .07) * 1.1
+
+
+def hidden():
+    x = t(.5)
+    tail = np.concatenate([np.zeros(int(SR * .25)), notes([96, 100], .125, "sine", .25), np.zeros(SR)])[:len(x)]
+    return np.sin(2 * np.pi * np.linspace(600, 1500, len(x)).cumsum() / SR) * np.exp(-x * 4) * .45 + tail
+
+
+def board_event():
+    return notes([55, 0, 55, 58, 62, 0, 67], .09, "square", .3)
+
+
+def pick():
+    return notes([84, 88, 91, 96], .06, "sine", .5)
+
+
+# ── Musik: 16 Takte bei 120 BPM = genau 32 Sekunden, nahtlos loopbar ──
+MUSIC_LEN = 32.0
+THEMES = {
+    # name: (Grundton MIDI, Tonleiter, Akkordfolge (Stufen), Melodie-Welle, Swing, seed)
+    "pilzwald": (60, [0, 2, 4, 5, 7, 9, 11], [0, 4, 5, 3], "square", 0.0, 1),
+    "wueste": (57, [0, 1, 4, 5, 7, 8, 10], [0, 0, 6, 4], "saw", 0.12, 2),
+    "eisgipfel": (64, [0, 2, 4, 7, 9], [0, 3, 1, 4], "sine", 0.0, 3),
+    "vulkan": (52, [0, 2, 3, 5, 7, 8, 10], [0, 5, 6, 4], "saw", 0.0, 4),
+    "geisterschloss": (55, [0, 2, 3, 5, 7, 8, 11], [0, 3, 0, 4], "triangle", 0.18, 5),
+    "stadt": (62, [0, 2, 4, 5, 7, 9, 10], [0, 3, 4, 0], "square", 0.15, 6),
+}
+
+
+def osc(f, n, shape):
+    x = np.arange(n) / SR
+    ph = (f * x) % 1.0
+    if shape == "square":
+        return np.where(ph < .5, 1.0, -1.0) * .6
+    if shape == "saw":
+        return (2 * ph - 1) * .6
+    if shape == "triangle":
+        return (4 * np.abs(ph - .5) - 1)
+    return np.sin(2 * np.pi * f * x)
+
+
+def music(theme):
+    root, scale, prog, wave_shape, swing, seed = THEMES[theme]
+    rng = np.random.default_rng(seed)
+    total = int(SR * MUSIC_LEN)
+    out = np.zeros(total + SR)
+    beat = 0.5
+    eighth = beat / 2
+
+    def add(start, dur, midi, shape, vol, a=.005, r=.06):
+        i = int(start * SR)
+        n = max(1, int(dur * SR))
+        f = 440 * 2 ** ((midi - 69) / 12)
+        out[i:i + n] += osc(f, n, shape) * env(n, a, min(r, dur / 2)) * vol
+
+    def deg(d, octave=0):
+        return root + scale[d % len(scale)] + 12 * (d // len(scale) + octave)
+
+    melody_pos = 2
+    for bar in range(16):
+        chord = prog[bar % len(prog)]
+        t0 = bar * 4 * beat
+        # Bass: Achtel auf Grundton/Quinte
+        for e in range(8):
+            st = t0 + e * eighth + (swing * eighth if e % 2 else 0)
+            add(st, eighth * .9, deg(chord, -1) if e % 4 != 2 else deg(chord + 4, -1), "triangle", .32)
+        # Arpeggio
+        for e in range(8):
+            st = t0 + e * eighth + (swing * eighth if e % 2 else 0)
+            d = chord + [0, 2, 4, 2][e % 4]
+            add(st, eighth * .6, deg(d, 1), "sine", .07, r=.03)
+        # Melodie: Zufallsweg in der Tonleiter, Phrasen wiederholen sich alle 4 Takte
+        if bar % 8 < 4:
+            rng_bar = np.random.default_rng(seed * 100 + bar % 4)
+        else:
+            rng_bar = np.random.default_rng(seed * 100 + bar % 4 + 50)
+        pos = 0.0
+        while pos < 4 * beat - 1e-6:
+            dur = rng_bar.choice([eighth, eighth, beat, beat, beat * 1.5]) if pos + beat <= 4 * beat else eighth
+            dur = min(dur, 4 * beat - pos)
+            if rng_bar.random() < .82:
+                melody_pos = int(np.clip(melody_pos + rng_bar.choice([-2, -1, -1, 0, 1, 1, 2]), 0, 9))
+                note = deg(chord + melody_pos if rng_bar.random() < .35 else melody_pos, 1)
+                add(t0 + pos, dur * .9, note, wave_shape, .16 if wave_shape != "sine" else .26)
+            pos += dur
+        # Schlagzeug: Kick auf 1 und 3, Hihat auf Achteln
+        for b in range(4):
+            st = t0 + b * beat
+            i = int(st * SR)
+            if b % 2 == 0:
+                n = int(SR * .15)
+                x = np.arange(n) / SR
+                out[i:i + n] += np.sin(2 * np.pi * np.linspace(120, 45, n).cumsum() / SR) * np.exp(-x * 25) * .5
+            else:
+                n = int(SR * .12)
+                out[i:i + n] += rng.normal(0, .25, n) * np.exp(-np.arange(n) / SR * 30)
+            for h in range(2):
+                j = int((st + h * eighth + (swing * eighth if h else 0)) * SR)
+                n = int(SR * .03)
+                out[j:j + n] += rng.normal(0, .08, n) * np.exp(-np.arange(n) / SR * 120)
+    # Ausklang in den Anfang falten → nahtloser Loop
+    out[:SR] += out[total:total + SR]
+    out = out[:total]
+    return out / max(1e-6, np.max(np.abs(out))) * .8
+
+
 SOUNDS = {
     "dice.roll": (click, "Würfel"), "dice.stop": (dice_stop, "Würfel gestoppt"), "coin.gain": (coin_gain, "Münzen"),
     "coin.lose": (coin_lose, "Münzen verloren"), "star.get": (star, "Stern!"), "board.step": (step, "Schritt"),
     "turn.start": (turn, "Du bist dran"), "event.spin": (spin, "Ereignis"), "minigame.intro": (intro, "Minigame"),
     "minigame.go": (go, "Los!"), "minigame.end": (end, "Minigame vorbei"), "game.win": (win, "Sieg"),
+    "event.chance": (chance, "Chance Time!"), "board.hidden": (hidden, "Versteckter Block"),
+    "event.board": (board_event, "Brett-Ereignis"), "minigame.pick": (pick, "Minigame gewählt"),
 }
 
 
@@ -565,6 +675,10 @@ def main():
         file = key.replace(".", "_")
         write_ogg(fn(), os.path.join(a, "sounds", file + ".ogg"))
         sounds[key] = {"sounds": [f"{NS}:{file}"], "subtitle": sub}
+    for theme in THEMES:
+        file = "music_" + theme
+        write_ogg(music(theme), os.path.join(a, "sounds", file + ".ogg"))
+        sounds["music." + theme] = {"sounds": [{"name": f"{NS}:{file}", "stream": True}], "subtitle": "Musik"}
     json.dump(sounds, open(os.path.join(a, "sounds.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 
     meta = {"pack": {"description": "§6§lMinecraft Party §7– CrafterTeam", "pack_format": 46,

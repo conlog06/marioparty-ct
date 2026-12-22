@@ -99,6 +99,27 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.games().switchTo(p, g);
             }
+            case "saison", "season" -> {
+                String season = de.crafterteam.marioparty.profile.Seasons.current();
+                plugin.profiles().top("season", 10, list -> {
+                    StringBuilder sb = new StringBuilder("<acc><b>Saison " + de.crafterteam.marioparty.profile.Seasons.display(season) + "</b>");
+                    int i = 0;
+                    for (Map.Entry<String, Long> e : list)
+                        sb.append("\n <dim>").append(++i).append(". <txt>").append(Msg.esc(e.getKey())).append(" <mut>").append(e.getValue()).append(" Punkte");
+                    if (list.isEmpty()) sb.append("\n <mut>Noch keine Punkte – spiel eine Runde!");
+                    if (s instanceof Player p) sb.append("\n<info>Deine Punkte: <txt>").append(plugin.seasons().points(p.getUniqueId()));
+                    sb.append("\n<dim>Am Monatsende gibt es Coins für die besten Plätze.");
+                    Msg.send(s, sb.toString());
+                });
+            }
+            case "musik", "music" -> {
+                if (!(s instanceof Player p)) return true;
+                var pr = plugin.profiles().get(p.getUniqueId());
+                pr.music = !pr.music;
+                plugin.profiles().save(p.getUniqueId());
+                if (!pr.music) plugin.music().stop(p);
+                Msg.send(p, "<mut>Brett-Musik: " + (pr.music ? "<ok>an" : "<bad>aus"));
+            }
             case "profile", "profil" -> {
                 if (s instanceof Player p) plugin.progression().openProfile(p);
             }
@@ -156,7 +177,7 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
             default -> {
                 Msg.send(s, Msg.LOGO + " <dim>v" + plugin.getPluginMeta().getVersion());
                 Msg.send(s, "<txt>/mp join [nr] <dim>· <txt>/mp list <dim>· <txt>/mp profil <dim>· <txt>/mp shop <dim>· <txt>/mp stats [Spieler] "
-                        + "<dim>· <txt>/mp top [wins|stars|games|minigame-wins|xp|duels] <dim>· <txt>/mp minigames");
+                        + "<dim>· <txt>/mp top [wins|stars|games|minigame-wins|xp|duels] <dim>· <txt>/mp saison <dim>· <txt>/mp musik <dim>· <txt>/mp minigames");
                 if (s.hasPermission("marioparty.admin"))
                     Msg.send(s, "<txt>/mp start [nr] <dim>· <txt>/mp stop [nr] <dim>· <txt>/mp test <id> [nr] <dim>· <txt>/mp setlobby <dim>· "
                             + "<txt>/mp resetlobby <dim>· <txt>/mp reload <dim>· <txt>/mp update <dim>· <txt>/mp cosmetic give <Spieler> <id> <dim>· <txt>/mp board <dim>(Brett-Editor)");
@@ -195,7 +216,7 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
         List<String> out = new ArrayList<>();
         String a0 = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
         if (args.length == 1) {
-            List<String> all = new ArrayList<>(List.of("join", "list", "profil", "shop", "stats", "top", "minigames"));
+            List<String> all = new ArrayList<>(List.of("join", "list", "profil", "shop", "stats", "top", "saison", "musik", "minigames"));
             if (s.hasPermission("marioparty.admin")) all.addAll(ADMIN);
             for (String a : all) if (a.startsWith(a0)) out.add(a);
         } else if (args.length == 2 && a0.equals("test")) {

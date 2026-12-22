@@ -184,4 +184,42 @@ public final class Profiles {
     public boolean cameraFollow(UUID id) {
         return get(id).cameraFollow;
     }
+
+    public boolean music(UUID id) {
+        Profile p = cache.get(id);
+        return p == null || p.music;
+    }
+
+    /** Profil ändern – auch wenn der Spieler offline ist (dann im Hintergrund laden, ändern, speichern) */
+    public void update(UUID id, Consumer<Profile> change) {
+        Profile cached = cache.get(id);
+        if (cached != null) {
+            change.accept(cached);
+            save(id);
+            return;
+        }
+        io.execute(() -> {
+            try {
+                Profile p = store.load(id);
+                change.accept(p);
+                store.save(id, p);
+            } catch (Exception e) {
+                plugin.getLogger().warning("Profil-Update fehlgeschlagen: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Saison-Bestenliste mit UUIDs (asynchron, Ergebnis im Hauptthread) */
+    public void seasonTop(String season, int limit, Consumer<List<Map.Entry<UUID, Long>>> done) {
+        io.execute(() -> {
+            List<Map.Entry<UUID, Long>> l;
+            try {
+                l = store.seasonTop(season, limit);
+            } catch (Exception e) {
+                l = List.of();
+            }
+            List<Map.Entry<UUID, Long>> result = l;
+            Bukkit.getScheduler().runTask(plugin, () -> done.accept(result));
+        });
+    }
 }

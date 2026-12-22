@@ -239,6 +239,20 @@ public final class Progression {
             plugin.profiles().save(pl.getUniqueId());
             openProfile(pl);
         });
+        g.set(36, Items.make(pr.music ? Material.JUKEBOX : Material.NOTE_BLOCK, null,
+                "<info><b>Brett-Musik: " + (pr.music ? "<ok>an" : "<bad>aus"),
+                "<mut>Hintergrundmusik auf dem Brett", "<dim>(Lautstärke: Musik/Schallplatten)", "", "<dim>» Klicken zum Umschalten"), pl -> {
+            pr.music = !pr.music;
+            plugin.profiles().save(pl.getUniqueId());
+            if (!pr.music) plugin.music().stop(pl);
+            openProfile(pl);
+        });
+        g.set(44, Items.make(Material.CLOCK, null, "<acc><b>Saison " + de.crafterteam.marioparty.profile.Seasons.display(
+                de.crafterteam.marioparty.profile.Seasons.current()), "<mut>Deine Punkte: <txt>" + plugin.seasons().points(p.getUniqueId()),
+                "<mut>Top-Plätze bekommen am Monatsende Coins.", "", "<dim>» /mp saison"), pl -> {
+            g.closeSilently(pl);
+            pl.performCommand("mp saison");
+        });
         g.set(42, Items.make(Material.OAK_SIGN, null, "<acc><b>Bestenliste", "<dim>» /mp top"), pl -> {
             g.closeSilently(pl);
             pl.performCommand("mp top");

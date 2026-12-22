@@ -86,6 +86,14 @@ public final class Network implements PluginMessageListener {
         else plugin.profiles().get(id).wallet += amount;
     }
 
+    /** BungeeSystem nach der Party fragen (Antwort: PARTY) – damit Partys im selben Spiel landen */
+    public void requestParty(Player p) {
+        if (!plugin.getConfig().getBoolean("party.keep-together", true)) return;
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) send(p, "PARTY_REQUEST", out -> out.writeUTF(p.getUniqueId().toString()));
+        }, 20L);
+    }
+
     private void send(Player via, String type, Writer w) {
         if (via == null || !via.isOnline()) return;
         try (ByteArrayOutputStream bytes = new ByteArrayOutputStream(); DataOutputStream out = new DataOutputStream(bytes)) {
@@ -100,6 +108,27 @@ public final class Network implements PluginMessageListener {
     @FunctionalInterface
     private interface Writer {
         void write(DataOutputStream out) throws IOException;
+    }
+
+    /** Spieler ins Spiel seiner Party verschieben (falls dort noch Platz ist) */
+    private void joinParty(UUID uuid, java.util.List<UUID> members) {
+        Player p = plugin.getServer().getPlayer(uuid);
+        if (p == null) return;
+        var games = plugin.games();
+        var current = games.of(p);
+        if (current == null || !current.state().lobby()) return;
+        for (var g : games.all()) {
+            if (g == current || !g.joinable()) continue;
+            for (UUID m : members) {
+                if (m.equals(uuid)) continue;
+                Player mp = plugin.getServer().getPlayer(m);
+                if (mp != null && g.player(mp) != null) {
+                    games.switchTo(p, g);
+                    Msg.send(p, "<ok>Du spielst mit deiner Party in <txt>Spiel #" + (g.id() + 1) + "<ok>.");
+                    return;
+                }
+            }
+        }
     }
 
     @Override
@@ -124,6 +153,14 @@ public final class Network implements PluginMessageListener {
                         out.writeUTF("");
                         out.writeUTF(carrier.getUniqueId().toString());
                     });
+                }
+                case "PARTY" -> {
+                    UUID uuid = UUID.fromString(in.readUTF());
+                    in.readUTF();
+                    int n = in.readInt();
+                    java.util.List<UUID> members = new java.util.ArrayList<>();
+                    for (int i = 0; i < n; i++) members.add(UUID.fromString(in.readUTF()));
+                    if (members.size() > 1) plugin.getServer().getScheduler().runTask(plugin, () -> joinParty(uuid, members));
                 }
                 case "CLANTAG" -> {
                     UUID uuid = UUID.fromString(in.readUTF());

@@ -199,6 +199,12 @@ public final class Board {
         return Math.floorMod(index - 1, loopSize);
     }
 
+    /** Ein Feld zurück (Vorgänger, bei freien Brettern ein Nachbar) */
+    public int back(int index) {
+        int p = prev(index);
+        return p >= 0 ? p : index;
+    }
+
     /** n Felder auf dem Hauptweg vorwärts */
     public int advance(int index, int steps) {
         int i = index;
@@ -335,8 +341,8 @@ public final class Board {
     private FieldType randomType(boolean shortcut) {
         int r = random.nextInt(100);
         if (shortcut) return r < 25 ? FieldType.RED : r < 55 ? FieldType.DRAGON : r < 75 ? FieldType.GHOST : FieldType.EVENT;
-        return r < 50 ? FieldType.BLUE : r < 67 ? FieldType.RED : r < 80 ? FieldType.EVENT : r < 88 ? FieldType.DUEL
-                : r < 94 ? FieldType.GHOST : FieldType.DRAGON;
+        return r < 44 ? FieldType.BLUE : r < 58 ? FieldType.RED : r < 68 ? FieldType.EVENT : r < 74 ? FieldType.DUEL
+                : r < 79 ? FieldType.GHOST : r < 83 ? FieldType.DRAGON : r < 90 ? FieldType.LUCKY : r < 96 ? FieldType.UNLUCKY : FieldType.CHANCE;
     }
 
     /** Bereich leeren, Brett bauen, Schilder setzen. done läuft im Hauptthread, wenn alles steht. */

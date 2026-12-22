@@ -59,6 +59,31 @@ public final class Game {
     private final Set<UUID> spectators = new LinkedHashSet<>();
     private final List<UUID> order = new ArrayList<>();
     private OrderRoll intro;
+    private Podium podium;
+    /** Spieler, die während des Spiels rausgeflogen sind (ein Bot spielt für sie weiter) */
+    private final Set<UUID> away = new HashSet<>();
+    private RoundMods mods = new RoundMods();
+
+    /** Änderungen, die nur für die aktuelle Runde gelten (Brett-Ereignisse) */
+    public static final class RoundMods {
+        public boolean sale;
+        public int blue = 1, red = 1, starDiscount;
+    }
+
+    public RoundMods roundMods() {
+        return mods;
+    }
+
+    /** Preis eines Items (Ausverkauf: halber Preis) */
+    public int price(PartyItem item) {
+        return mods.sale ? Math.max(1, item.price / 2) : item.price;
+    }
+
+    /** Sternpreis für diesen Spieler */
+    public int starCost(GamePlayer gp) {
+        int c = Math.max(5, plugin.getConfig().getInt("star-cost", 20) - mods.starDiscount);
+        return gp.starDiscount ? c / 2 : c;
+    }
     private final Map<UUID, String> boardVotes = new HashMap<>();
     private final Map<UUID, Integer> roundVotes = new HashMap<>();
     private final List<MinigameType> recent = new ArrayList<>();
@@ -151,6 +176,11 @@ public final class Game {
     /** Letzte Runden: blaue/rote Felder doppelt */
     public boolean finalRounds() {
         return !state.lobby() && rounds > 0 && round > rounds - plugin.getConfig().getInt("final-rounds", 5);
+    }
+
+    /** Musik nur auf dem Brett (nicht in Minigames, Start-Animation oder Siegerehrung) */
+    public boolean musicTime() {
+        return state == GameState.BOARD && minigame == null && board != null && intro == null;
     }
 
     public OrderRoll intro() {
@@ -322,9 +352,27 @@ public final class Game {
         }
     }
 
+    private boolean leaving;
+
+    /** Freiwillig verlassen (Spielwechsel) – kein Reconnect-Platzhalter */
+    public void leave(Player p) {
+        leaving = true;
+        try {
+            handleQuit(p);
+        } finally {
+            leaving = false;
+        }
+    }
+
     public void handleQuit(Player p) {
         if (spectators.remove(p.getUniqueId())) {
             Sidebar.remove(p);
+            return;
+        }
+        GamePlayer existing = players.get(p.getUniqueId());
+        if (existing != null && !leaving && !state.lobby() && state != GameState.ENDING && state != GameState.BUILDING && board != null
+                && plugin.getConfig().getBoolean("reconnect.enabled", true) && humans() > 1) {
+            goAway(p, existing);
             return;
         }
         GamePlayer gp = players.remove(p.getUniqueId());
@@ -361,6 +409,54 @@ public final class Game {
             turn = null;
             nextTurnLater(20);
         }
+    }
+
+    // ── Reconnect ────────────────────────────────────────────────
+
+    /** Spieler fliegt raus: ein Bot spielt für ihn weiter, bis er zurückkommt */
+    private void goAway(Player p, GamePlayer gp) {
+        Sidebar.remove(p);
+        if (minigame != null) minigame.quit(p);
+        gp.bot = true;
+        gp.away = true;
+        gp.betOn = null;
+        away.add(gp.id);
+        if (gp.body == null || !gp.body.isValid()) spawnBotBody(gp);
+        broadcast(gp.tagName() + " <mut>hat die Verbindung verloren – <txt>ein Bot spielt weiter<mut>, bis er zurück ist.");
+        if (turn != null && turn.player() == gp) {
+            turn.abort();
+            turn = null;
+            nextTurnLater(20);
+        }
+        hud.sidebarAll();
+    }
+
+    public boolean isAway(java.util.UUID id) {
+        return away.contains(id);
+    }
+
+    /** Zurück ins laufende Spiel */
+    public boolean rejoin(Player p) {
+        GamePlayer gp = players.get(p.getUniqueId());
+        if (gp == null || !away.remove(p.getUniqueId())) return false;
+        gp.bot = false;
+        gp.away = false;
+        if (gp.body != null) gp.body.remove();
+        gp.body = null;
+        Hud.reset(p, GameMode.ADVENTURE);
+        hud.dress(p, gp);
+        if (board != null) {
+            p.teleport(state == GameState.ENDING ? board.field(board.start()).stand().add(0, plugin.getConfig().getInt("podium.height", 24) + 1, 8)
+                    : standLocation(gp));
+            if (state == GameState.BOARD) hud.boardHotbar(p, gp);
+        } else p.teleport(waitingSpawn());
+        Msg.title(p, "<ok><b>Willkommen zurück!", "<mut>Du spielst wieder selbst.", 50);
+        broadcast(gp.tagName() + " <mut>ist wieder da und übernimmt vom Bot.");
+        if (state == GameState.MINIGAME) Msg.send(p, "<mut>Das laufende Minigame schaust du aus – danach geht's normal weiter.");
+        plugin.music().play(this, p);
+        hud.sidebarAll();
+        plugin.tab().update(p);
+        return true;
     }
 
     // ── Wartebereich ─────────────────────────────────────────────
@@ -441,7 +537,7 @@ public final class Game {
             a.setInvulnerable(true);
             a.setGravity(false);
             a.setPersistent(false);
-            a.customName(Msg.mm(bot.color.tag() + "<b>" + bot.name + " <dim>[Bot]"));
+            a.customName(Msg.mm(bot.color.tag() + "<b>" + bot.name + (bot.away ? " <dim>[offline]" : " <dim>[Bot]")));
             a.setCustomNameVisible(true);
             for (EquipmentSlot slot : EquipmentSlot.values()) a.addEquipmentLock(slot, ArmorStand.LockType.REMOVING_OR_CHANGING);
             a.getEquipment().setHelmet(dyed(Material.LEATHER_HELMET, bot.color));
@@ -591,6 +687,7 @@ public final class Game {
             return;
         }
         turnIndex = 0;
+        mods = new RoundMods();
         boolean finale = round == rounds - plugin.getConfig().getInt("final-rounds", 5) + 1 && rounds > 5;
         for (Player p : audience()) {
             if (finale) {
@@ -601,7 +698,10 @@ public final class Game {
                 p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.2f);
             }
         }
-        nextTurnLater(50);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (state != GameState.BOARD) return;
+            if (!Specials.boardEvent(plugin, this, () -> nextTurnLater(10))) nextTurnLater(10);
+        }, 45L);
     }
 
     private void nextTurnLater(long delay) {
@@ -686,10 +786,17 @@ public final class Game {
 
     private void startMinigame() {
         List<Player> list = online();
-        boolean team = list.size() == 4 && random.nextDouble() < plugin.getConfig().getDouble("team-chance", 0.3);
-        MinigameType type = MinigameType.pick(plugin, list.size(), false, team, recent, random);
-        if (type == null && team) {
+        var c = plugin.getConfig();
+        boolean finale = round == rounds && c.getBoolean("boss-finale.enabled", true) && !list.isEmpty()
+                && !c.getStringList("disabled-minigames").contains("boss");
+        double r = random.nextDouble();
+        boolean team = !finale && list.size() == 4 && r < c.getDouble("team-chance", 0.3);
+        boolean ovt = !finale && !team && list.size() == 4 && r < c.getDouble("team-chance", 0.3) + c.getDouble("one-vs-three-chance", 0.2);
+        MinigameType type = finale ? MinigameType.BOSS : ovt ? MinigameType.pickOneVsThree(plugin, recent, random)
+                : MinigameType.pick(plugin, list.size(), false, team, recent, random);
+        if (type == null && (team || ovt)) {
             team = false;
+            ovt = false;
             type = MinigameType.pick(plugin, list.size(), false, false, recent, random);
         }
         if (type == null || list.isEmpty()) {
@@ -701,8 +808,45 @@ public final class Game {
         while (recent.size() > Math.min(5, MinigameType.values().length - 2)) recent.remove(0);
         state = GameState.MINIGAME;
         MinigameType t = type;
+        boolean oneVsThree = ovt;
         minigame = new MinigameRunner(plugin, this, type, list, false, team, placements -> afterMinigame(t, placements));
-        minigame.start();
+        if (oneVsThree) {
+            // der Letzte (oder ein Zufälliger) spielt allein
+            List<GamePlayer> rank = ranking();
+            UUID soloId = null;
+            for (int i = rank.size() - 1; i >= 0 && soloId == null; i--) if (!rank.get(i).bot) soloId = rank.get(i).id;
+            if (random.nextBoolean()) soloId = list.get(random.nextInt(list.size())).getUniqueId();
+            minigame.oneVsThree(soloId);
+        }
+        MinigameRunner run = minigame;
+        roulette(type, () -> {
+            if (minigame == run) run.start();
+        });
+    }
+
+    /** Minigame-Roulette: Namen laufen durch und bleiben beim gewählten stehen */
+    private void roulette(MinigameType chosen, Runnable then) {
+        if (!plugin.getConfig().getBoolean("minigame-roulette", true) || chosen == MinigameType.BOSS) {
+            then.run();
+            return;
+        }
+        List<MinigameType> pool = new ArrayList<>();
+        for (MinigameType t : MinigameType.values()) if (t != MinigameType.BOSS) pool.add(t);
+        int steps = 18;
+        long at = 0;
+        for (int i = 0; i < steps; i++) {
+            boolean last = i == steps - 1;
+            MinigameType show = last ? chosen : pool.get(random.nextInt(pool.size()));
+            at += i < 10 ? 2 : i < 14 ? 4 : 7;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                for (Player o : audience()) {
+                    Msg.title(o, "<acc><b>Minigame-Roulette", (last ? "<ok><b>» " : "<txt>") + show.display + (last ? " «" : ""), last ? 30 : 8);
+                    plugin.pack().playTo(o, o.getLocation(), last ? "minigame.pick" : "event.spin",
+                            last ? Sound.BLOCK_NOTE_BLOCK_PLING : Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, last ? 2f : 1.4f);
+                }
+            }, at);
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, then, at + 30);
     }
 
     /** /mp test: Minigame direkt im Wartebereich starten */
@@ -751,6 +895,7 @@ public final class Game {
             place += group.size();
         }
         broadcast(sb.toString());
+        settleBets(placements.isEmpty() ? List.of() : placements.get(0));
         for (GamePlayer gp : players.values()) {
             Player p = gp.player();
             if (p == null) continue;
@@ -760,6 +905,27 @@ public final class Game {
         }
         hud.sidebarAll();
         startRoundLater();
+    }
+
+    /** Wetten auswerten: richtig getippt → Einsatz × Multiplikator */
+    private void settleBets(List<UUID> winners) {
+        double mult = plugin.getConfig().getDouble("bets.multiplier", 3);
+        for (GamePlayer gp : players.values()) {
+            if (gp.betOn == null) continue;
+            GamePlayer target = players.get(gp.betOn);
+            if (winners.contains(gp.betOn) && winners.size() < players.size()) {
+                int win = (int) Math.round(gp.betAmount * mult);
+                gp.coins += win;
+                gp.betsWon++;
+                broadcast("<coin>Wette! " + gp.tagName() + " <mut>hat richtig auf " + (target == null ? "?" : target.tagName())
+                        + " <mut>gesetzt: <coin>+" + win + " ●");
+            } else {
+                Player p = gp.player();
+                if (p != null) Msg.send(p, "<mut>Deine Wette ist leider nicht aufgegangen.");
+            }
+            gp.betOn = null;
+            gp.betAmount = 0;
+        }
     }
 
     private void startRoundLater() {
@@ -878,23 +1044,9 @@ public final class Game {
                     .append(" <star>★").append(g.stars).append(" <coin>●").append(g.coins);
         }
         broadcast(sb.toString());
-        Location podium = board.field(board.start()).stand();
-        for (Player p : online()) {
-            if (runnerOf(p) == null) p.teleport(podium.clone().add(random.nextDouble() * 2 - 1, 0, random.nextDouble() * 2 - 1));
-        }
-        for (Player p : audience()) {
-            Msg.title(p, winner.tagName() + " <acc><b>gewinnt!", "<star>★ " + winner.stars + " <dim>· <coin>● " + winner.coins, 100);
-            plugin.pack().playTo(p, p.getLocation(), "game.win", Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
-        }
-        winner.teleport(podium.clone().add(0, 3, 0));
-        for (int i = 0; i < 6; i++) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                Location at = winner.location();
-                if (at == null) return;
-                plugin.cosmetics().celebrate(winner, at);
-                at.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, at.clone().add(0, 1, 0), 30, 0.5, 1, 0.5, 0.3);
-            }, i * 15L);
-        }
+        plugin.music().stop(this);
+        podium = new Podium(plugin, this);
+        podium.show(rank);
         rewards(rank);
     }
 
@@ -903,7 +1055,7 @@ public final class Game {
         int place = 0;
         for (GamePlayer g : rank) {
             place++;
-            if (g.bot) continue;
+            if (g.bot && !g.away) continue;
             int coins = switch (place) {
                 case 1 -> c.getInt("rewards.coins.place-1", 100);
                 case 2 -> c.getInt("rewards.coins.place-2", 60);
@@ -911,7 +1063,8 @@ public final class Game {
                 default -> c.getInt("rewards.coins.participation", 20);
             } + g.stars * c.getInt("rewards.coins.per-star", 10);
             plugin.network().addCoins(g.id, coins, "Minecraft Party");
-            plugin.progression().gameFinished(g, place, players.size());
+            if (!g.away) plugin.progression().gameFinished(g, place, players.size());
+            plugin.seasons().addGame(g, place, players.size());
             plugin.lobby().addStats(g.id, g.name, place == 1 ? 1 : 0, g.stars, g.minigameWins, 1);
             Player p = g.player();
             if (p != null) Msg.send(p, "<mut>Belohnung: <coin>+" + coins + " Coins");
@@ -920,6 +1073,10 @@ public final class Game {
 
     /** Zurück in den Wartebereich – nächste Runde kann direkt starten. */
     public void reset() {
+        if (podium != null) podium.clear();
+        podium = null;
+        away.clear();
+        plugin.music().stop(this);
         if (intro != null) intro.cancel();
         intro = null;
         if (turn != null) turn.abort();

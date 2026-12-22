@@ -28,7 +28,7 @@ final class Events {
     }
 
     /** Namen durchlaufen lassen (für alle sichtbar), dann pick anwenden */
-    private static void spin(MarioParty plugin, Game game, String title, String color, String[] names, int pick) {
+    static void spin(MarioParty plugin, Game game, String title, String color, String[] names, int pick) {
         for (int i = 0; i < 12; i++) {
             int idx = i == 11 ? pick : game.random().nextInt(names.length);
             int tick = i * 3 + (i > 8 ? (i - 8) * 4 : 0);

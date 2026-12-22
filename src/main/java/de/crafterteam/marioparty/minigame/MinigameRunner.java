@@ -63,6 +63,7 @@ public final class MinigameRunner {
     private final BossBar bar = BossBar.bossBar(Msg.mm(""), 1f, BossBar.Color.YELLOW, BossBar.Overlay.NOTCHED_10);
     private final Location center;
 
+    private UUID solo;
     private Phase phase = Phase.INTRO;
     private boolean built;
     private int ticks, phaseTicks, timeLeft, eliminatedCount;
@@ -122,6 +123,28 @@ public final class MinigameRunner {
 
     public boolean teams() {
         return !teamOf.isEmpty();
+    }
+
+    /** 1-gegen-3: dieser Spieler spielt allein gegen alle anderen */
+    public void oneVsThree(UUID soloId) {
+        if (!players.contains(soloId) || players.size() < 3) return;
+        solo = soloId;
+        teamOf.clear();
+        for (UUID u : players) teamOf.put(u, u.equals(soloId) ? 0 : 1);
+    }
+
+    /** Der Einzelkämpfer im 1-gegen-3 (sonst null) */
+    public UUID solo() {
+        return solo;
+    }
+
+    private String teamName(int t) {
+        if (solo != null) return t == 0 ? "<#FDE047>Einzelkämpfer" : "<#3B82F6>Team Trio";
+        return TEAM_NAMES[t];
+    }
+
+    private String modeTitle() {
+        return duel ? "<#E879F9>⚔ " : solo != null ? "<#FDE047>1 gegen 3: " : teams() ? "<acc>2 gegen 2: " : "<acc>";
     }
 
     /** Gleiches Team (im 2-gegen-2) */
@@ -231,13 +254,14 @@ public final class MinigameRunner {
         b.then(() -> built = true);
 
         for (Player p : online()) {
-            Msg.title(p, (duel ? "<#E879F9>⚔ " : teams() ? "<acc>2 gegen 2: " : "<acc>") + "<b>" + type.display, "<mut>" + type.tagline, 60);
+            Msg.title(p, modeTitle() + "<b>" + type.display, "<mut>" + type.tagline, 60);
             plugin.pack().playTo(p, p.getLocation(), "minigame.intro", Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
             Msg.send(p, "<acc><b>" + type.display + "</b> <dim>– <mut>" + type.description);
             if (teams()) {
                 StringBuilder mates = new StringBuilder();
                 for (Player o : online()) if (o != p && sameTeam(o, p)) mates.append(name(o));
-                Msg.send(p, "<mut>Du spielst in " + TEAM_NAMES[teamOf.get(p.getUniqueId())] + " <mut>mit " + mates + "<mut>.");
+                if (solo != null && solo.equals(p.getUniqueId())) Msg.send(p, "<#FDE047>Du spielst allein gegen alle anderen!");
+                else Msg.send(p, "<mut>Du spielst in " + teamName(teamOf.get(p.getUniqueId())) + " <mut>mit " + mates + "<mut>.");
             }
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -251,7 +275,8 @@ public final class MinigameRunner {
         Gui g = new Gui(p, Gui.Texture.MINIGAME, "<acc>" + type.display);
         g.set(11, Items.make(type.icon, null, "<acc><b>" + type.display, "<mut>" + type.tagline, "",
                 "<txt>" + type.description, "", "<info>Steuerung: <txt>" + type.controls), null);
-        String mode = duel ? "<#E879F9>Duell" : teams() ? "<acc>2 gegen 2 – " + TEAM_NAMES[teamOf.getOrDefault(p.getUniqueId(), 0)] : "<txt>Jeder gegen jeden";
+        String mode = duel ? "<#E879F9>Duell" : solo != null ? "<#FDE047>1 gegen 3 – " + teamName(teamOf.getOrDefault(p.getUniqueId(), 1))
+                : teams() ? "<acc>2 gegen 2 – " + teamName(teamOf.getOrDefault(p.getUniqueId(), 0)) : "<txt>Jeder gegen jeden";
         g.set(13, Items.make(Material.PAPER, null, "<pri><b>Modus", mode, "<mut>Spieler: <txt>" + players.size()), null);
         boolean isReady = ready.contains(p.getUniqueId());
         g.set(15, Items.model(Items.make(isReady ? Material.LIME_DYE : Material.GRAY_DYE, null,
@@ -263,7 +288,47 @@ public final class MinigameRunner {
             }
             g.closeSilently(pl);
         });
+        if (bettable()) {
+            GamePlayer me = game.player(p);
+            GamePlayer target = me == null || me.betOn == null ? null : game.players().get(me.betOn);
+            int amount = plugin.getConfig().getInt("bets.amount", 5);
+            double mult = plugin.getConfig().getDouble("bets.multiplier", 3);
+            g.set(22, Items.make(Material.GOLD_INGOT, null, "<coin><b>Wetten",
+                    target == null ? "<mut>Setz <coin>" + amount + " ● <mut>auf den Sieger" : "<ok>Deine Wette: " + target.tagName(),
+                    "<mut>Gewinnt er, bekommst du <coin>" + (int) Math.round(amount * mult) + " ●",
+                    "", target == null ? "<dim>» Klicken" : "<dim>Wette steht"), target != null || me == null ? null : pl -> bet(pl, me, amount));
+        }
         g.fill().open(p);
+    }
+
+    /** Wetten nur bei Jeder-gegen-jeden mit mind. 3 Spielern, vor dem Start */
+    private boolean bettable() {
+        return !duel && !teams() && players.size() >= 3 && phase == Phase.INTRO
+                && plugin.getConfig().getBoolean("bets.enabled", true) && type != MinigameType.BOSS;
+    }
+
+    private void bet(Player p, GamePlayer me, int amount) {
+        if (!bettable() || me.betOn != null) return;
+        if (me.coins < amount) {
+            Msg.send(p, "<bad>Du brauchst " + amount + " Münzen zum Wetten.");
+            return;
+        }
+        List<GamePlayer> options = new ArrayList<>();
+        for (UUID u : players) {
+            GamePlayer o = game.players().get(u);
+            if (o != null) options.add(o);
+        }
+        game.menus().pickPlayer(p, "Auf wen wettest du?", options, false, target -> {
+            if (!bettable() || me.betOn != null || me.coins < amount) return;
+            me.coins -= amount;
+            me.betOn = target.id;
+            me.betAmount = amount;
+            Msg.send(p, "<coin>Wette platziert: <txt>" + amount + " ● <mut>auf " + target.tagName() + "<mut>.");
+            p.playSound(p.getLocation(), Sound.BLOCK_CHAIN_PLACE, 1f, 1.2f);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (phase == Phase.INTRO && p.isOnline()) preview(p);
+            }, 2L);
+        });
     }
 
     private void clearBlocks(Builder b) {
@@ -450,6 +515,9 @@ public final class MinigameRunner {
             members.computeIfAbsent(t, k -> new ArrayList<>()).add(u);
             teamScore.merge(t, s, (x, y) -> mg.lastStanding() ? Math.max(x, y) : x + y);
         }
+        // 1-gegen-3 bei Punkte-Spielen: Durchschnitt pro Spieler, damit der Einzelne eine faire Chance hat
+        if (solo != null && !mg.lastStanding())
+            for (var e : members.entrySet()) teamScore.put(e.getKey(), teamScore.get(e.getKey()) / Math.max(1, e.getValue().size()));
         List<Integer> order = new ArrayList<>(members.keySet());
         order.sort((a, b) -> Integer.compare(teamScore.get(b), teamScore.get(a)));
         List<List<UUID>> out = new ArrayList<>();

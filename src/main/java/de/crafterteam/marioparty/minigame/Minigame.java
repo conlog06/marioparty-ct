@@ -104,6 +104,10 @@ public abstract class Minigame {
     public void onEntityDeath(EntityDeathEvent e) {
     }
 
+    /** Schaden an einem Nicht-Spieler in der Arena (z. B. Boss) */
+    public void onEntityDamage(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
+    }
+
     public void onProjectileHit(ProjectileHitEvent e) {
     }
 

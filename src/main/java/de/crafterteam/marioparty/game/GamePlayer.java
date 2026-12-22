@@ -17,7 +17,10 @@ public final class GamePlayer {
 
     public final UUID id;
     public final String name;
-    public final boolean bot;
+    /** Bot (oder echter Spieler, der gerade offline ist – dann spielt ein Bot für ihn) */
+    public boolean bot;
+    /** Offline – wartet auf Reconnect */
+    public boolean away;
     public PlayerColor color;
     /** Figur eines Bots (Rüstungsständer) */
     ArmorStand body;
@@ -29,6 +32,14 @@ public final class GamePlayer {
 
     /** Für Bonussterne, Erfolge & Quests */
     public int minigameCoins, steps, events, minigameWins, duelsWon, starsBought, shortcuts, dragons, maxCoins;
+    /** Für Siegerehrung & Boni */
+    public int reds, hiddenBlocks, coinsLost, betsWon;
+    /** Glücksfeld-Boni */
+    public int nextDice;
+    public boolean starDiscount;
+    /** Wette im laufenden Minigame (Ziel, Einsatz) */
+    public UUID betOn;
+    public int betAmount;
 
     // Zug-Modifikatoren (werden pro Zug zurückgesetzt)
     public int diceCount = 1, bonusSteps, fixedRoll;
@@ -72,7 +83,8 @@ public final class GamePlayer {
     }
 
     public void resetTurn() {
-        diceCount = 1;
+        diceCount = Math.max(1, nextDice);
+        nextDice = 0;
         bonusSteps = 0;
         fixedRoll = 0;
         itemUsed = false;

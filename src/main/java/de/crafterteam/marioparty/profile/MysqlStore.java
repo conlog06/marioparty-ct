@@ -31,6 +31,13 @@ public final class MysqlStore implements ProfileStore {
             st.executeUpdate("create table if not exists mp_profiles (uuid char(36) primary key, name varchar(16), "
                     + "xp bigint default 0, wins int default 0, games int default 0, stars int default 0, minigame_wins int default 0, "
                     + "duels int default 0, data longtext)");
+            for (String col : new String[]{"season varchar(16) default ''", "season_points int default 0"}) {
+                try {
+                    st.executeUpdate("alter table mp_profiles add column " + col);
+                } catch (Exception ignored) {
+                    // Spalte gibt es schon
+                }
+            }
         }
     }
 
@@ -55,9 +62,10 @@ public final class MysqlStore implements ProfileStore {
 
     @Override
     public synchronized void save(UUID id, Profile p) throws Exception {
-        try (PreparedStatement ps = conn().prepareStatement("insert into mp_profiles (uuid, name, xp, wins, games, stars, minigame_wins, duels, data) "
-                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?) on duplicate key update name = values(name), xp = values(xp), wins = values(wins), "
-                + "games = values(games), stars = values(stars), minigame_wins = values(minigame_wins), duels = values(duels), data = values(data)")) {
+        try (PreparedStatement ps = conn().prepareStatement("insert into mp_profiles (uuid, name, xp, wins, games, stars, minigame_wins, duels, data, season, season_points) "
+                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on duplicate key update name = values(name), xp = values(xp), wins = values(wins), "
+                + "games = values(games), stars = values(stars), minigame_wins = values(minigame_wins), duels = values(duels), data = values(data), "
+                + "season = values(season), season_points = values(season_points)")) {
             ps.setString(1, id.toString());
             ps.setString(2, p.name);
             ps.setLong(3, p.xp);
@@ -67,19 +75,46 @@ public final class MysqlStore implements ProfileStore {
             ps.setInt(7, p.minigameWins);
             ps.setInt(8, p.duelsWon);
             ps.setString(9, gson.toJson(p));
+            ps.setString(10, p.seasonKey == null ? "" : p.seasonKey);
+            ps.setInt(11, p.seasonPoints);
             ps.executeUpdate();
         }
     }
 
     @Override
     public synchronized List<Map.Entry<String, Long>> top(String key, int limit) throws Exception {
+        List<Map.Entry<String, Long>> l = new ArrayList<>();
+        if ("season".equals(key)) {
+            try (PreparedStatement ps = conn().prepareStatement("select name, season_points from mp_profiles where season = ? and season_points > 0 "
+                    + "order by season_points desc limit ?")) {
+                ps.setString(1, Seasons.current());
+                ps.setInt(2, limit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) l.add(Map.entry(rs.getString(1) == null ? "?" : rs.getString(1), rs.getLong(2)));
+                }
+            }
+            return l;
+        }
         String col = key.replace('-', '_');
         if (!COLUMNS.contains(col)) col = "wins";
-        List<Map.Entry<String, Long>> l = new ArrayList<>();
         try (PreparedStatement ps = conn().prepareStatement("select name, " + col + " from mp_profiles order by " + col + " desc limit ?")) {
             ps.setInt(1, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) l.add(Map.entry(rs.getString(1) == null ? "?" : rs.getString(1), rs.getLong(2)));
+            }
+        }
+        return l;
+    }
+
+    @Override
+    public synchronized List<Map.Entry<UUID, Long>> seasonTop(String season, int limit) throws Exception {
+        List<Map.Entry<UUID, Long>> l = new ArrayList<>();
+        try (PreparedStatement ps = conn().prepareStatement("select uuid, season_points from mp_profiles where season = ? and season_points > 0 "
+                + "order by season_points desc limit ?")) {
+            ps.setString(1, season);
+            ps.setInt(2, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) l.add(Map.entry(UUID.fromString(rs.getString(1)), rs.getLong(2)));
             }
         }
         return l;

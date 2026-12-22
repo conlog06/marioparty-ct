@@ -56,7 +56,20 @@ public final class JsonStore implements ProfileStore {
     @Override
     public List<Map.Entry<String, Long>> top(String key, int limit) {
         List<Map.Entry<String, Long>> l = new ArrayList<>();
-        for (Profile p : index.values()) l.add(Map.entry(p.name == null ? "?" : p.name, p.stat(key)));
+        String season = de.crafterteam.marioparty.profile.Seasons.current();
+        for (Profile p : index.values()) {
+            if ("season".equals(key) && !season.equals(p.seasonKey)) continue;
+            l.add(Map.entry(p.name == null ? "?" : p.name, p.stat(key)));
+        }
+        l.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        return l.subList(0, Math.min(limit, l.size()));
+    }
+
+    @Override
+    public List<Map.Entry<UUID, Long>> seasonTop(String season, int limit) {
+        List<Map.Entry<UUID, Long>> l = new ArrayList<>();
+        for (Map.Entry<UUID, Profile> e : index.entrySet())
+            if (season.equals(e.getValue().seasonKey) && e.getValue().seasonPoints > 0) l.add(Map.entry(e.getKey(), (long) e.getValue().seasonPoints));
         l.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
         return l.subList(0, Math.min(limit, l.size()));
     }

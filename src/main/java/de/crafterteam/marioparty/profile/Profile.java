@@ -19,6 +19,10 @@ public final class Profile {
     public Map<String, String> selected = new HashMap<>();
     public String favoriteColor;
     public boolean cameraFollow = true;
+    public boolean music = true;
+    /** Saison (Monat, z. B. 2026-12) und Punkte darin */
+    public String seasonKey = "";
+    public int seasonPoints;
     public long questDay;
     public List<QuestState> quests = new ArrayList<>();
 
@@ -44,6 +48,7 @@ public final class Profile {
             case "minigame-wins" -> minigameWins;
             case "xp" -> xp;
             case "duels" -> duelsWon;
+            case "season" -> seasonPoints;
             default -> 0;
         };
     }

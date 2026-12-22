@@ -1,5 +1,6 @@
 package de.crafterteam.marioparty;
 
+import de.crafterteam.marioparty.audio.Music;
 import de.crafterteam.marioparty.board.BoardEditor;
 import de.crafterteam.marioparty.board.BoardRegistry;
 import de.crafterteam.marioparty.bridge.LobbyBridge;
@@ -12,6 +13,7 @@ import de.crafterteam.marioparty.game.GameManager;
 import de.crafterteam.marioparty.pack.ResourcePack;
 import de.crafterteam.marioparty.profile.Profiles;
 import de.crafterteam.marioparty.profile.Progression;
+import de.crafterteam.marioparty.profile.Seasons;
 import de.crafterteam.marioparty.rank.Ranks;
 import de.crafterteam.marioparty.rank.TabList;
 import de.crafterteam.marioparty.update.Updater;
@@ -45,6 +47,8 @@ public final class MarioParty extends JavaPlugin {
     private Ranks ranks;
     private TabList tab;
     private Updater updater;
+    private Music music;
+    private Seasons seasons;
 
     public static MarioParty get() {
         return instance;
@@ -74,6 +78,10 @@ public final class MarioParty extends JavaPlugin {
         ranks = new Ranks(this);
         tab = new TabList(this);
         updater = new Updater(this, getFile());
+        music = new Music(this);
+        music.start();
+        seasons = new Seasons(this);
+        seasons.start();
         updater.start();
 
         getServer().getPluginManager().registerEvents(pack, this);
@@ -108,6 +116,14 @@ public final class MarioParty extends JavaPlugin {
         if (builder != null) builder.flush();
         if (profiles != null) profiles.shutdown();
         if (pack != null) pack.stop();
+    }
+
+    public Music music() {
+        return music;
+    }
+
+    public Seasons seasons() {
+        return seasons;
     }
 
     public ResourcePack pack() {

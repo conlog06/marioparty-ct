@@ -40,6 +40,10 @@ public final class CustomBoard implements BoardDef {
     public boolean freeWalk;
     /** Teleporter-Paare (x, y, z, x2, y2, z2) – z. B. Röhren/Leitern zwischen Ebenen */
     public final List<double[]> teleports = new ArrayList<>();
+    /** Brett-Ereignisse (leer = alle), z. B. COIN_RAIN, SALE, LUCKY_ROUND, LAVA, TAX, SHUFFLE, STAR_MOVE, STAR_SALE */
+    public final List<String> events = new ArrayList<>();
+    /** Musik-Thema (pilzwald, wueste, eisgipfel, vulkan, geisterschloss, stadt) – leer = automatisch */
+    public String music = "";
     public final List<Node> nodes = new ArrayList<>();
 
     public CustomBoard(String id, String world) {
@@ -97,6 +101,8 @@ public final class CustomBoard implements BoardDef {
         b.labels = y.getBoolean("labels", true);
         b.start = y.getInt("start", 0);
         b.freeWalk = y.getBoolean("free-walk", false);
+        b.events.addAll(y.getStringList("events"));
+        b.music = y.getString("music", "");
         for (Object o : y.getList("teleports", List.of())) {
             if (!(o instanceof List<?> l) || l.size() < 6) continue;
             double[] t = new double[6];
@@ -135,6 +141,8 @@ public final class CustomBoard implements BoardDef {
         y.set("labels", labels);
         y.set("start", start);
         y.set("free-walk", freeWalk);
+        if (!events.isEmpty()) y.set("events", events);
+        if (!music.isBlank()) y.set("music", music);
         List<List<Double>> tps = new ArrayList<>();
         for (double[] t : teleports) {
             List<Double> l = new ArrayList<>();

@@ -14,6 +14,9 @@ public interface ProfileStore {
     /** Bestenliste: [Name, Wert] */
     List<Map.Entry<String, Long>> top(String key, int limit) throws Exception;
 
+    /** Saison-Bestenliste: [UUID, Punkte] für eine bestimmte Saison */
+    List<Map.Entry<UUID, Long>> seasonTop(String season, int limit) throws Exception;
+
     String describe();
 
     default void close() {
