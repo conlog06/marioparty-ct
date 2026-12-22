@@ -24,7 +24,8 @@ public final class MusicalChairs extends Minigame {
             Sound.BLOCK_NOTE_BLOCK_XYLOPHONE};
     private final List<Block> chairs = new ArrayList<>();
     private final Map<Block, UUID> claims = new HashMap<>();
-    private boolean music;
+    private boolean music, fake;
+    private final de.crafterteam.marioparty.minigame.PowerUps powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, 8, 9, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED, de.crafterteam.marioparty.minigame.PowerUps.Type.SUPER_STICK, de.crafterteam.marioparty.minigame.PowerUps.Type.HEAVY, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP);
     private int phaseEnd;
 
     public MusicalChairs(MinigameRunner run) {
@@ -49,6 +50,28 @@ public final class MusicalChairs extends Minigame {
     @Override
     public Location spawn(int index, int count) {
         return run.ring(index, count, 7);
+    }
+
+    @Override
+    public void prepare(Player p) {
+        org.bukkit.inventory.ItemStack stick = de.crafterteam.marioparty.util.Items.make(Material.STICK, "mg", "<acc><b>Schubs-Stock");
+        stick.editMeta(m -> m.addEnchant(org.bukkit.enchantments.Enchantment.KNOCKBACK, 1, true));
+        p.getInventory().setItem(0, stick);
+    }
+
+    @Override
+    public void onDamage(Player victim, org.bukkit.event.entity.EntityDamageEvent e) {
+        if (run.running() && e instanceof org.bukkit.event.entity.EntityDamageByEntityEvent ev && ev.getDamager() instanceof Player d && run.isAlive(d)) {
+            e.setDamage(0);
+            de.crafterteam.marioparty.minigame.PowerUps.useStick(d);
+            return;
+        }
+        e.setCancelled(true);
+    }
+
+    @Override
+    public void cleanup() {
+        powerUps.cleanup();
     }
 
     @Override
@@ -90,13 +113,32 @@ public final class MusicalChairs extends Minigame {
 
     @Override
     public void tick(int t) {
+        if (music) powerUps.tick(t, run.floorY());
+        if (fake) {
+            // Fake-Stopp: kurz Stille, dann geht's weiter
+            if (t >= phaseEnd) {
+                fake = false;
+                music = true;
+                phaseEnd = t + 60 + run.game().random().nextInt(100);
+                for (Player p : run.alive()) Msg.title(p, "<ok>♪ ♫ ♪", "<mut>Reingelegt! Weiterlaufen!", 20);
+            }
+            return;
+        }
         if (music) {
             if (t % 4 == 0) {
                 Sound s = NOTES[(t / 32) % NOTES.length];
                 float pitch = (float) Math.pow(2, ((t * 7) % 12 - 6) / 12.0);
                 for (Player p : run.online()) p.playSound(p.getLocation(), s, 0.6f, pitch);
             }
-            if (t >= phaseEnd) stopMusic(t);
+            if (t >= phaseEnd) {
+                if (run.game().random().nextInt(100) < 25) {
+                    music = false;
+                    fake = true;
+                    phaseEnd = t + 25;
+                    return;
+                }
+                stopMusic(t);
+            }
             return;
         }
         for (Player p : run.alive()) {

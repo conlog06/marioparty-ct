@@ -35,6 +35,7 @@ public final class HideAndSeekMini extends Minigame {
 
     private final Map<UUID, BlockDisplay> disguises = new HashMap<>();
     private UUID seeker;
+    private final Map<UUID, Integer> cooldown = new HashMap<>(), changes = new HashMap<>();
     private int found;
 
     public HideAndSeekMini(MinigameRunner run) {
@@ -87,12 +88,16 @@ public final class HideAndSeekMini extends Minigame {
                 Msg.title(p, "<bad><b>Du suchst!", "<mut>Warte " + HIDE + " Sekunden …", 60);
                 p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, HIDE * 20, 0, false, false, false));
                 p.getInventory().setItem(0, Items.make(Material.WOODEN_SWORD, "mg", "<bad><b>Sucher-Schwert"));
+                p.getInventory().setItem(1, Items.make(Material.COMPASS, "mg", "<info><b>Sonar", "<mut>Rechtsklick: der nächste Hider leuchtet kurz auf", "<dim>alle 15 Sekunden"));
                 p.setGlowing(true);
             } else {
                 Material m = BLOCKS[run.game().random().nextInt(BLOCKS.length)];
                 Msg.title(p, "<ok><b>Versteck dich!", "<mut>Du bist ein <txt>" + Msg.pretty(m), 60);
                 p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 20 * 200, 0, false, false, false));
                 p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, HIDE * 20, 1, false, false, false));
+                p.getInventory().setItem(0, Items.make(Material.FIREWORK_ROCKET, "mg", "<acc><b>Spotten", "<mut>Rechtsklick: +10 Punkte – aber man hört dich!", "<dim>alle 8 Sekunden"));
+                p.getInventory().setItem(1, Items.make(Material.BRUSH, "mg", "<ok><b>Block wechseln", "<mut>Rechtsklick: anderer Block (3×)"));
+                changes.put(p.getUniqueId(), 3);
                 BlockDisplay d = run.world().spawn(blockLoc(p), BlockDisplay.class, bd -> {
                     bd.setBlock(m.createBlockData());
                     bd.setTeleportDuration(2);
@@ -136,6 +141,55 @@ public final class HideAndSeekMini extends Minigame {
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PARROT_AMBIENT, 1.2f, 1.3f);
                 p.getWorld().spawnParticle(Particle.NOTE, p.getLocation().add(0, 1.2, 0), 3, 0.2, 0.2, 0.2, 1);
             }
+        }
+    }
+
+    @Override
+    public void onInteract(Player p, org.bukkit.event.player.PlayerInteractEvent e) {
+        if (!e.getAction().isRightClick() || e.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND || !run.isAlive(p)) return;
+        e.setCancelled(true);
+        int t = run.elapsedTicks();
+        UUID id = p.getUniqueId();
+        if (cooldown.getOrDefault(id, -1) > t) {
+            Msg.bar(p, "<mut>Noch " + ((cooldown.get(id) - t) / 20 + 1) + "s warten");
+            return;
+        }
+        Material held = p.getInventory().getItemInMainHand().getType();
+        if (id.equals(seeker) && held == Material.COMPASS && t >= HIDE * 20) {
+            Player near = null;
+            double best = Double.MAX_VALUE;
+            for (Player o : run.alive()) {
+                if (o == p) continue;
+                double d = o.getLocation().distanceSquared(p.getLocation());
+                if (d < best) {
+                    best = d;
+                    near = o;
+                }
+            }
+            if (near == null) return;
+            Player target = near;
+            BlockDisplay d = disguises.get(target.getUniqueId());
+            if (d != null) {
+                d.setGlowing(true);
+                org.bukkit.Bukkit.getScheduler().runTaskLater(run.plugin(), () -> d.setGlowing(false), 25L);
+            }
+            Msg.bar(p, "<info>Sonar: <txt>" + (int) Math.sqrt(best) + " Blöcke entfernt");
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 0.6f);
+            cooldown.put(id, t + 15 * 20);
+        } else if (!id.equals(seeker) && held == Material.FIREWORK_ROCKET && t >= HIDE * 20) {
+            run.addScore(p, 10);
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1.5f, 1f);
+            p.getWorld().spawnParticle(Particle.FIREWORK, p.getLocation().add(0, 1.2, 0), 12, 0.2, 0.4, 0.2, 0.05);
+            Msg.bar(p, "<acc>Gespottet! <ok>+10");
+            cooldown.put(id, t + 8 * 20);
+        } else if (!id.equals(seeker) && held == Material.BRUSH && changes.getOrDefault(id, 0) > 0) {
+            BlockDisplay d = disguises.get(id);
+            if (d == null) return;
+            Material m = BLOCKS[run.game().random().nextInt(BLOCKS.length)];
+            d.setBlock(m.createBlockData());
+            changes.merge(id, -1, Integer::sum);
+            Msg.bar(p, "<ok>Du bist jetzt ein <txt>" + Msg.pretty(m) + " <dim>(" + changes.get(id) + " übrig)");
+            p.playSound(p.getLocation(), Sound.ITEM_BRUSH_BRUSHING_GENERIC, 1f, 1f);
         }
     }
 

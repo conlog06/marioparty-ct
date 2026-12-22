@@ -54,13 +54,15 @@ public final class ElytraRace extends Minigame {
         // Ringe: absteigend nach Osten
         Material[] glass = {Material.LIME_STAINED_GLASS, Material.YELLOW_STAINED_GLASS, Material.LIGHT_BLUE_STAINED_GLASS,
                 Material.MAGENTA_STAINED_GLASS};
-        int n = 7;
+        int n = 9;
+        double phase = r.nextDouble() * Math.PI;
         for (int i = 0; i < n; i++) {
-            int x = cx - 20 + i * 7;
-            int h = y + TOWER - 3 - i * 2 - r.nextInt(2);
-            int z = cz + r.nextInt(7) - 3;
-            rings.add(new double[]{x + 0.5, h + 0.5, z + 0.5});
-            Material m = glass[i % glass.length];
+            int x = cx - 22 + i * 5 + (i > 4 ? i - 4 : 0);
+            int h = y + TOWER - 3 - (int) Math.round(i * 1.6) - r.nextInt(2);
+            int z = cz + (int) Math.round(Math.sin(phase + i * 0.9) * 6);
+            boolean boost = i % 3 == 2;
+            rings.add(new double[]{x + 0.5, h + 0.5, z + 0.5, boost ? 1 : 0});
+            Material m = boost ? Material.GOLD_BLOCK : glass[i % glass.length];
             for (int a = 0; a < 360; a += 12) {
                 double rad = Math.toRadians(a);
                 b.set(w, x, h + (int) Math.round(Math.sin(rad) * 3), z + (int) Math.round(Math.cos(rad) * 3), m);
@@ -117,7 +119,13 @@ public final class ElytraRace extends Minigame {
                 double[] r = rings.get(next);
                 if (Math.abs(l.getX() - r[0]) < 1.5 && Math.hypot(l.getY() + 0.9 - r[1], l.getZ() - r[2]) < 3.2) {
                     nextRing.put(p.getUniqueId(), next + 1);
-                    run.addScore(p, 10);
+                    run.addScore(p, r.length > 3 && r[3] > 0 ? 20 : 10);
+                    if (r.length > 3 && r[3] > 0) {
+                        p.setVelocity(p.getLocation().getDirection().multiply(1.8));
+                        p.getInventory().addItem(new ItemStack(Material.FIREWORK_ROCKET));
+                        Msg.title(p, "", "<#FDE047><b>BOOST! <txt>+1 Rakete", 15);
+                        p.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 1.2f);
+                    }
                     p.playSound(l, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f + next * 0.1f);
                     p.getWorld().spawnParticle(Particle.END_ROD, l, 15, 0.5, 0.5, 0.5, 0.05);
                     Msg.bar(p, "<ok>Ring " + (next + 1) + "/" + rings.size());

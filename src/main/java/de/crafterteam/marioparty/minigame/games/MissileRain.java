@@ -27,9 +27,12 @@ public final class MissileRain extends Minigame {
     private static final int R = 12;
     private final List<TNTPrimed> tnt = new ArrayList<>();
     private final Random random = new Random();
+    private final de.crafterteam.marioparty.minigame.PowerUps powerUps;
+    private final List<TNTPrimed> cluster = new ArrayList<>();
 
     public MissileRain(MinigameRunner run) {
         super(run);
+        powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, R - 2, 7, de.crafterteam.marioparty.minigame.PowerUps.Type.FEATHER, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP, de.crafterteam.marioparty.minigame.PowerUps.Type.HEAVY, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED);
     }
 
     @Override
@@ -53,7 +56,32 @@ public final class MissileRain extends Minigame {
 
     @Override
     public void tick(int t) {
+        powerUps.tick(t, run.floorY());
         tnt.removeIf(e -> !e.isValid());
+        // Warnung: rote Partikel dort, wo eine Rakete von oben einschlägt
+        if (t % 4 == 0) for (TNTPrimed e : tnt) {
+            if (e.getVelocity().getY() >= -0.1) continue;
+            Location ground = e.getLocation().clone();
+            ground.setY(run.floorY() + 1.1);
+            run.world().spawnParticle(Particle.DUST, ground, 6, 0.6, 0, 0.6, 0, new Particle.DustOptions(org.bukkit.Color.RED, 1.4f));
+        }
+        // Splitterrakete: platzt in der Luft in drei kleine
+        for (TNTPrimed c : new ArrayList<>(cluster)) {
+            if (!c.isValid()) {
+                cluster.remove(c);
+                continue;
+            }
+            if (c.getLocation().getY() < run.floorY() + 9) {
+                cluster.remove(c);
+                Location at = c.getLocation();
+                c.remove();
+                at.getWorld().playSound(at, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1f, 0.8f);
+                for (int i = 0; i < 3; i++) {
+                    double a = Math.PI * 2 * i / 3 + random.nextDouble();
+                    spawn(at, new Vector(Math.cos(a) * 0.35, -0.2, Math.sin(a) * 0.35), 25, Particle.SMOKE);
+                }
+            }
+        }
         int every = Math.max(8, 30 - t / 100);
         if (t < 40 || t % every != 0) return;
         World w = run.world();
@@ -73,11 +101,15 @@ public final class MissileRain extends Minigame {
                 double a = random.nextDouble() * Math.PI * 2, d = Math.sqrt(random.nextDouble()) * (R - 1);
                 target = new Location(w, run.cx() + 0.5 + Math.cos(a) * d, y, run.cz() + 0.5 + Math.sin(a) * d);
             }
-            spawn(target.clone().add(0, 16, 0), new Vector(0, -0.6, 0), 40, Particle.FLAME);
+            TNTPrimed m = spawn(target.clone().add(0, 16, 0), new Vector(0, -0.6, 0), 40, Particle.FLAME);
+            if (t > 30 * 20 && random.nextInt(4) == 0) {
+                cluster.add(m);
+                m.setGlowing(true);
+            }
         }
     }
 
-    private void spawn(Location at, Vector v, int fuse, Particle trail) {
+    private TNTPrimed spawn(Location at, Vector v, int fuse, Particle trail) {
         TNTPrimed e = run.world().spawn(at, TNTPrimed.class, x -> {
             x.setFuseTicks(fuse);
             x.setYield(2.6f);
@@ -85,6 +117,7 @@ public final class MissileRain extends Minigame {
         });
         tnt.add(e);
         run.world().spawnParticle(trail, at, 10, 0.2, 0.2, 0.2, 0.02);
+        return e;
     }
 
     @Override
@@ -120,5 +153,7 @@ public final class MissileRain extends Minigame {
     public void cleanup() {
         for (TNTPrimed e : tnt) e.remove();
         tnt.clear();
+        cluster.clear();
+        powerUps.cleanup();
     }
 }

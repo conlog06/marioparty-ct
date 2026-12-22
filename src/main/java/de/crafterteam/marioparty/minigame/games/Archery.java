@@ -28,6 +28,8 @@ public final class Archery extends Minigame {
 
     private static final int WALL = 18, WIDTH = 14, HEIGHT = 10, TARGETS = 6;
     private final Map<Block, Boolean> targets = new HashMap<>(); // Block → golden
+    private final Map<org.bukkit.entity.ArmorStand, Boolean> balloons = new HashMap<>(); // Ballon → golden
+    private final Map<UUID, Integer> combo = new HashMap<>();
 
     public Archery(MinigameRunner run) {
         super(run);
@@ -35,7 +37,7 @@ public final class Archery extends Minigame {
 
     @Override
     public int duration() {
-        return 60;
+        return 75;
     }
 
     @Override
@@ -95,27 +97,94 @@ public final class Archery extends Minigame {
         if (!(e.getEntity() instanceof Arrow arrow) || !(arrow.getShooter() instanceof Player shooter)) return;
         arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
         Block b = e.getHitBlock();
+        if (e.getHitEntity() instanceof org.bukkit.entity.ArmorStand a && balloons.containsKey(a) && run.running() && run.contains(shooter)) {
+            boolean gold = balloons.remove(a);
+            a.getWorld().spawnParticle(Particle.CLOUD, a.getLocation().add(0, 1, 0), 15, 0.2, 0.2, 0.2, 0.05);
+            a.getWorld().playSound(a.getLocation(), Sound.ENTITY_CHICKEN_EGG, 1f, 1.8f);
+            a.remove();
+            arrow.remove();
+            hit(shooter, gold ? 10 : 5);
+            return;
+        }
         if (b == null || !run.running() || !run.contains(shooter)) {
             arrow.remove();
             return;
         }
         Boolean golden = targets.remove(b);
         arrow.remove();
-        if (golden == null) return;
+        if (golden == null) {
+            miss(shooter);
+            return;
+        }
         b.setType(Material.HAY_BLOCK, false);
-        run.addScore(shooter, golden ? 3 : 1);
+        hit(shooter, golden ? 3 : 1);
         b.getWorld().spawnParticle(golden ? Particle.WAX_ON : Particle.CRIT, b.getLocation().add(0.5, 0.5, 1.2), 20, 0.3, 0.3, 0.1, 0.1);
         shooter.playSound(shooter.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 1f, golden ? 1.8f : 1.2f);
         newTarget(run.game().random().nextInt(5) == 0);
     }
 
+    /** Treffer: ab 3 in Folge doppelte Punkte */
+    private void hit(Player shooter, int pts) {
+        int c = combo.merge(shooter.getUniqueId(), 1, Integer::sum);
+        int total = c >= 3 ? pts * 2 : pts;
+        run.addScore(shooter, total);
+        if (c >= 3) Msg.bar(shooter, "<acc>Kombo ×" + c + " <ok>+" + total);
+    }
+
+    private void miss(Player shooter) {
+        if (combo.getOrDefault(shooter.getUniqueId(), 0) >= 3) Msg.bar(shooter, "<bad>Kombo verloren");
+        combo.put(shooter.getUniqueId(), 0);
+    }
+
+    @Override
+    public void tick(int t) {
+        // Scheiben wandern alle 3 Sekunden
+        if (t % 60 == 0) {
+            for (Block b : new java.util.ArrayList<>(targets.keySet())) {
+                Boolean g = targets.remove(b);
+                b.setType(Material.HAY_BLOCK, false);
+                newTarget(g);
+            }
+        }
+        // Ballons steigen auf (+5, goldene +10)
+        if (t % 50 == 0 && balloons.size() < 4) {
+            boolean gold = run.game().random().nextInt(5) == 0;
+            Location at = new Location(run.world(), run.cx() - WIDTH + 3 + run.game().random().nextInt(WIDTH * 2 - 6) + 0.5,
+                    run.floorY() - 2, run.cz() - WALL + 4 + run.game().random().nextInt(6) + 0.5);
+            var stand = run.world().spawn(at, org.bukkit.entity.ArmorStand.class, a -> {
+                a.setInvisible(true);
+                a.setGravity(false);
+                a.setSmall(true);
+                a.setPersistent(false);
+                a.getEquipment().setHelmet(new ItemStack(gold ? Material.GOLD_BLOCK
+                        : new Material[]{Material.RED_WOOL, Material.LIME_WOOL, Material.LIGHT_BLUE_WOOL, Material.PINK_WOOL}[run.game().random().nextInt(4)]));
+            });
+            balloons.put(stand, gold);
+        }
+        if (t % 2 == 0) {
+            for (var it = balloons.entrySet().iterator(); it.hasNext(); ) {
+                var e = it.next();
+                var a = e.getKey();
+                if (!a.isValid() || a.getLocation().getY() > run.floorY() + HEIGHT + 4) {
+                    a.remove();
+                    it.remove();
+                    continue;
+                }
+                a.teleport(a.getLocation().add(Math.sin((t + a.getEntityId()) / 10.0) * 0.08, 0.09, 0));
+            }
+        }
+    }
+
     @Override
     public String status(UUID id) {
-        return "<acc>◎ <txt><b>" + run.score(id) + "</b> <mut>Punkte";
+        int c = combo.getOrDefault(id, 0);
+        return "<acc>◎ <txt><b>" + run.score(id) + "</b> <mut>Punkte" + (c >= 3 ? " <acc>Kombo ×" + c : "") + " <dim>· Ballons +5";
     }
 
     @Override
     public void cleanup() {
+        for (var a : balloons.keySet()) a.remove();
+        balloons.clear();
         List<Block> l = new ArrayList<>(targets.keySet());
         targets.clear();
         for (Block b : l) b.setType(Material.AIR, false);

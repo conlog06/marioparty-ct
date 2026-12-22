@@ -28,12 +28,18 @@ public final class ColorRush extends Minigame {
     private static final int TILES = 8, TILE = 3, HALF = TILES * TILE / 2;
 
     private final Random random = new Random();
-    private Col target;
+    private Col target, second, shown;
+    private final de.crafterteam.marioparty.minigame.PowerUps powerUps;
     private int phaseEnd, roundNo;
     private boolean removed;
 
     public ColorRush(MinigameRunner run) {
         super(run);
+        powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, 10, 7, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP, de.crafterteam.marioparty.minigame.PowerUps.Type.FEATHER);
+    }
+
+    private boolean keep(Material m) {
+        return m == target.block || second != null && m == second.block;
     }
 
     @Override
@@ -58,6 +64,7 @@ public final class ColorRush extends Minigame {
                 if (target != null && c == target) hasTarget = true;
             }
         if (target != null && !hasTarget) grid[random.nextInt(TILES)][random.nextInt(TILES)] = target.block;
+        if (second != null) grid[random.nextInt(TILES)][random.nextInt(TILES)] = second.block;
         for (int tx = 0; tx < TILES; tx++)
             for (int tz = 0; tz < TILES; tz++)
                 for (int dx = 0; dx < TILE; dx++)
@@ -81,19 +88,27 @@ public final class ColorRush extends Minigame {
         roundNo++;
         removed = false;
         target = COLORS[random.nextInt(COLORS.length)];
+        // ab Runde 4: Farbtäuschung (Name zählt, nicht die Schriftfarbe), ab Runde 6 manchmal zwei Farben
+        shown = roundNo >= 4 && random.nextInt(100) < 35 ? COLORS[random.nextInt(COLORS.length)] : target;
+        second = null;
+        if (roundNo >= 6 && random.nextInt(100) < 40) {
+            do second = COLORS[random.nextInt(COLORS.length)]; while (second == target);
+        }
         pattern(null, run.world());
         int ticks = Math.max(30, 100 - roundNo * 8);
         phaseEnd = t + ticks;
-        ItemStack it = Items.make(target.block, "mg", target.tag + "<b>" + target.name);
+        String label = shown.tag + "<b>" + target.name + (second != null ? " <txt>oder " + second.tag + "<b>" + second.name : "");
+        ItemStack it = Items.make(shown == target ? target.block : Material.PAPER, "mg", label);
         for (Player p : run.alive()) {
             for (int i = 0; i < 9; i++) p.getInventory().setItem(i, it);
-            Msg.title(p, target.tag + "<b>" + target.name, "<mut>Stell dich auf diese Farbe!", ticks / 2);
+            Msg.title(p, label, shown != target ? "<bad>Achtung: Der Name zählt!" : "<mut>Stell dich auf diese Farbe!", ticks / 2);
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 0.8f + roundNo * 0.05f);
         }
     }
 
     @Override
     public void tick(int t) {
+        if (target != null && !removed) powerUps.tick(t, run.floorY());
         if (target == null) return;
         if (!removed && t >= phaseEnd) {
             removed = true;
@@ -101,19 +116,25 @@ public final class ColorRush extends Minigame {
             for (int x = -HALF; x < HALF; x++)
                 for (int z = -HALF; z < HALF; z++) {
                     var b = run.world().getBlockAt(run.cx() + x, y, run.cz() + z);
-                    if (b.getType() != target.block) b.setType(Material.AIR, false);
+                    if (!keep(b.getType())) b.setType(Material.AIR, false);
                 }
             for (Player p : run.online()) p.playSound(p.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.8f, 1f);
             phaseEnd = t + 50;
         } else if (removed && t >= phaseEnd) {
             nextColor(t);
         } else if (!removed && (phaseEnd - t) % 20 == 0) {
-            for (Player p : run.alive()) Msg.bar(p, target.tag + "<b>" + target.name + " <dim>· <txt>" + ((phaseEnd - t) / 20) + "s");
+            for (Player p : run.alive()) Msg.bar(p, shown.tag + "<b>" + target.name + (second != null ? " <txt>/ " + second.tag + second.name : "")
+                    + " <dim>· <txt>" + ((phaseEnd - t) / 20) + "s");
         }
     }
 
     @Override
     public double voidY() {
         return run.floorY() - 5;
+    }
+
+    @Override
+    public void cleanup() {
+        powerUps.cleanup();
     }
 }

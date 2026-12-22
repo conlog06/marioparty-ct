@@ -26,13 +26,37 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Keksklicker (Mini-Cookies): Jeder steht auf seinem Podest vor einem Riesenkeks und klickt.
- * Max. ein Klick pro Tick (gegen Makros), ab und zu ein Goldkeks (+10).
+ * Keksklicker wie das Original: Klicken backt Kekse, mit den Keksen kauft man Upgrades
+ * (Cursor: mehr pro Klick, Oma & Fabrik: Kekse pro Sekunde). Goldkekse lösen einen 7×-Rausch aus.
+ * Gewertet werden alle gebackenen Kekse – ausgeben lohnt sich also.
  */
 public final class CookieClicker extends Minigame {
 
-    private final Map<UUID, Integer> lastClick = new HashMap<>();
-    private final Map<UUID, Integer> goldUntil = new HashMap<>();
+    private enum Upgrade {
+        CURSOR("Cursor", Material.ARROW, 15, 1.35, "+1 Keks pro Klick"),
+        GRANDMA("Oma", Material.CAKE, 40, 1.4, "+2 Kekse pro Sekunde"),
+        FACTORY("Fabrik", Material.FURNACE, 150, 1.45, "+8 Kekse pro Sekunde");
+
+        final String name, info;
+        final Material icon;
+        final int base;
+        final double growth;
+
+        Upgrade(String name, Material icon, int base, double growth, String info) {
+            this.name = name;
+            this.icon = icon;
+            this.base = base;
+            this.growth = growth;
+            this.info = info;
+        }
+
+        int price(int owned) {
+            return (int) Math.round(base * Math.pow(growth, owned));
+        }
+    }
+
+    private final Map<UUID, Integer> lastClick = new HashMap<>(), bank = new HashMap<>(), frenzyUntil = new HashMap<>(), goldUntil = new HashMap<>();
+    private final Map<UUID, int[]> owned = new HashMap<>();
     private ItemDisplay cookie;
     private int now;
 
@@ -42,7 +66,7 @@ public final class CookieClicker extends Minigame {
 
     @Override
     public int duration() {
-        return 15;
+        return 40;
     }
 
     @Override
@@ -70,13 +94,44 @@ public final class CookieClicker extends Minigame {
 
     @Override
     public void prepare(Player p) {
-        p.getInventory().setItem(0, Items.model(Items.make(Material.COOKIE, "mg", "<coin><b>Keks", "<dim>» Klicken, klicken, klicken!"), "cookie"));
+        owned.put(p.getUniqueId(), new int[Upgrade.values().length]);
+        bank.put(p.getUniqueId(), 0);
+        hotbar(p);
         run.plugin().pack().apply(p);
+    }
+
+    private void hotbar(Player p) {
+        p.getInventory().setItem(0, Items.model(Items.make(Material.COOKIE, "mg", "<coin><b>Keks", "<dim>» Klicken, klicken, klicken!"), "cookie"));
+        int[] o = owned.get(p.getUniqueId());
+        int have = bank.getOrDefault(p.getUniqueId(), 0);
+        for (Upgrade u : Upgrade.values()) {
+            int price = u.price(o[u.ordinal()]);
+            ItemStack it = Items.make(u.icon, "mg", (have >= price ? "<ok><b>" : "<bad><b>") + u.name + " <dim>(" + o[u.ordinal()] + ")",
+                    "<mut>" + u.info, "<mut>Preis: <coin>" + price + " Kekse", "", "<dim>» Auswählen & klicken zum Kaufen");
+            it.setAmount(Math.max(1, Math.min(64, o[u.ordinal()])));
+            p.getInventory().setItem(2 + u.ordinal() * 2, it);
+        }
     }
 
     @Override
     public boolean frozen(Player p) {
         return true;
+    }
+
+    private int perClick(UUID id) {
+        return 1 + owned.get(id)[Upgrade.CURSOR.ordinal()];
+    }
+
+    private int perSecond(UUID id) {
+        int[] o = owned.get(id);
+        return o[Upgrade.GRANDMA.ordinal()] * 2 + o[Upgrade.FACTORY.ordinal()] * 8;
+    }
+
+    private void bake(Player p, int n) {
+        UUID id = p.getUniqueId();
+        if (frenzyUntil.getOrDefault(id, -1) >= now) n *= 7;
+        bank.merge(id, n, Integer::sum);
+        run.addScore(p, n);
     }
 
     @Override
@@ -87,11 +142,19 @@ public final class CookieClicker extends Minigame {
             l.setYaw((l.getYaw() + 6) % 360);
             cookie.teleport(l);
         }
-        if (t % 60 == 30) {
+        if (t % 20 == 0) {
+            for (Player p : run.online()) {
+                if (!owned.containsKey(p.getUniqueId())) continue;
+                int ps = perSecond(p.getUniqueId());
+                if (ps > 0) bake(p, ps);
+                hotbar(p);
+            }
+        }
+        if (t % 100 == 50) {
             for (Player p : run.online()) {
                 if (run.game().random().nextInt(3) != 0) continue;
-                goldUntil.put(p.getUniqueId(), t + 25);
-                Msg.title(p, "", "<coin><b>★ GOLDKEKS! ★ <txt>Jetzt klicken: +10", 20);
+                goldUntil.put(p.getUniqueId(), t + 30);
+                Msg.title(p, "", "<coin><b>★ GOLDKEKS! ★ <txt>Jetzt klicken: 7× Kekse!", 25);
                 p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.6f);
             }
         }
@@ -102,23 +165,41 @@ public final class CookieClicker extends Minigame {
         e.setCancelled(true);
         if (!run.running() || e.getHand() == EquipmentSlot.OFF_HAND) return;
         UUID id = p.getUniqueId();
-        if (lastClick.getOrDefault(id, -1) == now) return;
+        if (!owned.containsKey(id) || lastClick.getOrDefault(id, -1) == now) return;
         lastClick.put(id, now);
+        int slot = p.getInventory().getHeldItemSlot();
+        for (Upgrade u : Upgrade.values()) {
+            if (slot != 2 + u.ordinal() * 2) continue;
+            int price = u.price(owned.get(id)[u.ordinal()]);
+            if (bank.getOrDefault(id, 0) < price) {
+                Msg.bar(p, "<bad>Zu wenig Kekse für " + u.name + " (" + price + ")");
+                p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1.2f);
+                return;
+            }
+            bank.merge(id, -price, Integer::sum);
+            owned.get(id)[u.ordinal()]++;
+            p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.3f);
+            Msg.bar(p, "<ok>" + u.name + " gekauft!");
+            hotbar(p);
+            return;
+        }
         Integer gold = goldUntil.get(id);
         if (gold != null && gold >= now) {
             goldUntil.remove(id);
-            run.addScore(p, 10);
+            frenzyUntil.put(id, now + 60);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.8f);
-            p.getWorld().spawnParticle(Particle.WAX_ON, p.getLocation().add(0, 1.5, 0), 15, 0.4, 0.4, 0.4, 0);
-        } else {
-            run.addScore(p, 1);
-            p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.4f, 1.6f + (run.score(id) % 5) * 0.05f);
+            p.getWorld().spawnParticle(Particle.WAX_ON, p.getLocation().add(0, 1.5, 0), 25, 0.4, 0.4, 0.4, 0);
+            Msg.title(p, "", "<coin><b>KEKSRAUSCH! <txt>3 Sekunden 7×", 30);
         }
+        bake(p, perClick(id));
+        p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.4f, 1.6f + (run.score(id) % 5) * 0.05f);
     }
 
     @Override
     public String status(UUID id) {
-        return "<coin>● <txt><b>" + run.score(id) + "</b> <mut>Kekse";
+        if (!owned.containsKey(id)) return null;
+        return "<coin>● <txt><b>" + bank.getOrDefault(id, 0) + "</b> <mut>Kekse <dim>· <mut>gebacken <txt>" + run.score(id)
+                + " <dim>· <mut>" + perSecond(id) + "/s" + (frenzyUntil.getOrDefault(id, -1) >= now ? " <coin><b>RAUSCH!" : "");
     }
 
     @Override

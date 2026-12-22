@@ -27,6 +27,8 @@ public final class Parkour extends Minigame {
     private final List<int[]> jumps = new ArrayList<>();
     private final Map<UUID, Integer> progress = new HashMap<>(), checkpoint = new HashMap<>();
     private int finished, lowest;
+    private final Map<Block, Integer> crumbling = new HashMap<>();
+    private final Map<Block, Integer> restore = new HashMap<>();
 
     public Parkour(MinigameRunner run) {
         super(run);
@@ -49,15 +51,23 @@ public final class Parkour extends Minigame {
         int x = cx - 27, h = y, z = cz;
         lowest = y;
         int i = 0;
+        boolean afterSlime = false;
         while (x < cx + 24) {
             x += 2 + r.nextInt(2);
-            int dy = r.nextInt(3) - 1;
+            int dy = afterSlime ? 3 : r.nextInt(3) - 1;
             if (dy > 0 && x - (cx - 27) < 4) dy = 0;
-            h = Math.max(y - 2, Math.min(y + 8, h + dy));
+            h = Math.max(y - 2, Math.min(y + 10, h + dy));
             z = Math.max(cz - 6, Math.min(cz + 6, z + r.nextInt(3) - 1));
             i++;
             boolean cp = i % 6 == 0;
-            b.set(w, x, h, z, cp ? Material.EMERALD_BLOCK : WOOL[r.nextInt(WOOL.length)]);
+            int kind = cp || afterSlime || i < 3 ? 0 : r.nextInt(100);
+            afterSlime = false;
+            Material m = cp ? Material.EMERALD_BLOCK : WOOL[r.nextInt(WOOL.length)];
+            if (kind >= 82) {
+                m = Material.SLIME_BLOCK;   // Sprungpad: nächster Block liegt 3 höher
+                afterSlime = true;
+            } else if (kind >= 66) m = Material.WHITE_STAINED_GLASS; // bröckelt kurz nach dem Betreten
+            b.set(w, x, h, z, m);
             jumps.add(new int[]{x, h, z});
             lowest = Math.min(lowest, h);
         }
@@ -95,9 +105,30 @@ public final class Parkour extends Minigame {
 
     @Override
     public void tick(int t) {
+        // bröckelnde Blöcke
+        for (var it = crumbling.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            if (e.getValue() > t) continue;
+            e.getKey().setType(Material.AIR, false);
+            e.getKey().getWorld().playSound(e.getKey().getLocation(), Sound.BLOCK_GLASS_BREAK, 0.6f, 1.2f);
+            restore.put(e.getKey(), t + 60);
+            it.remove();
+        }
+        for (var it = restore.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            if (e.getValue() > t) continue;
+            e.getKey().setType(Material.WHITE_STAINED_GLASS, false);
+            it.remove();
+        }
         if (t % 4 != 0) return;
         for (Player p : run.alive()) {
             Block below = p.getLocation().add(0, -0.2, 0).getBlock();
+            if (below.getType() == Material.WHITE_STAINED_GLASS && !crumbling.containsKey(below)) {
+                crumbling.put(below, t + 14);
+                below.getWorld().playSound(below.getLocation(), Sound.BLOCK_GLASS_HIT, 1f, 0.8f);
+            }
+            if (below.getType() == Material.SLIME_BLOCK)
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.JUMP_BOOST, 30, 2, false, false, false));
             for (int i = 0; i < jumps.size(); i++) {
                 int[] j = jumps.get(i);
                 boolean last = i == jumps.size() - 1;
@@ -136,6 +167,7 @@ public final class Parkour extends Minigame {
     @Override
     public String status(UUID id) {
         int pr = progress.getOrDefault(id, -1) + 1;
-        return "<acc>Fortschritt <txt>" + Math.min(pr, jumps.size()) + "<dim>/<txt>" + jumps.size();
+        return "<acc>Fortschritt <txt>" + Math.min(pr, jumps.size()) + "<dim>/<txt>" + jumps.size()
+                + " <dim>· <#84CC16>Schleim <mut>= hoch springen <dim>· <white>Glas <mut>bröckelt";
     }
 }

@@ -22,6 +22,7 @@ import java.util.List;
 public final class HotPotato extends Minigame {
 
     private Player holder;
+    private final de.crafterteam.marioparty.minigame.PowerUps powerUps = new de.crafterteam.marioparty.minigame.PowerUps(run, 9, 8, de.crafterteam.marioparty.minigame.PowerUps.Type.SPEED, de.crafterteam.marioparty.minigame.PowerUps.Type.JUMP, de.crafterteam.marioparty.minigame.PowerUps.Type.BLINDNESS, de.crafterteam.marioparty.minigame.PowerUps.Type.HEAVY);
     private int fuse, passCooldown;
 
     public HotPotato(MinigameRunner run) {
@@ -41,6 +42,13 @@ public final class HotPotato extends Minigame {
             double a = Math.toRadians(i);
             b.set(w, cx + (int) Math.round(Math.cos(a) * 11), y + 1, cz + (int) Math.round(Math.sin(a) * 11), Material.OAK_FENCE);
         }
+        // Heuballen-Säulen zum Ausweichen
+        java.util.Random r = new java.util.Random(run.game().random().nextLong());
+        for (int i = 0; i < 7; i++) {
+            double a = r.nextDouble() * Math.PI * 2, d = 3 + r.nextDouble() * 5;
+            int px = cx + (int) Math.round(Math.cos(a) * d), pz = cz + (int) Math.round(Math.sin(a) * d);
+            b.fill(w, px, y + 1, pz, px, y + 1 + r.nextInt(2), pz, Material.HAY_BLOCK);
+        }
     }
 
     @Override
@@ -57,18 +65,22 @@ public final class HotPotato extends Minigame {
         List<Player> alive = run.alive();
         if (alive.size() < 2) return;
         give(alive.get(run.game().random().nextInt(alive.size())));
-        fuse = 20 * (12 + run.game().random().nextInt(9));
+        // je weniger übrig, desto kürzer die Zündschnur
+        int base = alive.size() > 4 ? 14 : alive.size() > 2 ? 11 : 8;
+        fuse = 20 * (base + run.game().random().nextInt(6));
     }
 
     private void give(Player p) {
         if (holder != null && holder.isOnline()) {
             holder.getInventory().setHelmet(null);
+            holder.getInventory().setItem(1, null);
             holder.setGlowing(false);
             holder.removePotionEffect(PotionEffectType.SPEED);
         }
         holder = p;
         p.getInventory().setHelmet(new ItemStack(Material.TNT));
         p.setGlowing(true);
+        p.getInventory().setItem(1, de.crafterteam.marioparty.util.Items.make(Material.SNOWBALL, "mg", "<bad><b>Kartoffel werfen", "<mut>Treffer = weitergegeben"));
         p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 60, 1, false, false, false));
         Msg.title(p, "<bad><b>Du hast die Kartoffel!", "<mut>Schlag jemanden, um sie loszuwerden", 30);
         p.playSound(p.getLocation(), Sound.ENTITY_TNT_PRIMED, 1f, 1.2f);
@@ -77,6 +89,7 @@ public final class HotPotato extends Minigame {
 
     @Override
     public void tick(int t) {
+        powerUps.tick(t, run.floorY());
         if (holder == null) return;
         if (passCooldown > 0) passCooldown--;
         fuse--;
@@ -94,6 +107,14 @@ public final class HotPotato extends Minigame {
             boom.setGlowing(false);
             boom.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, boom.getLocation(), 1);
             boom.getWorld().playSound(boom.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1f, 1f);
+            boom.getInventory().setItem(1, null);
+            // Druckwelle schubst alle in der Nähe weg
+            for (Player o : run.alive()) {
+                if (o == boom) continue;
+                org.bukkit.util.Vector v = o.getLocation().toVector().subtract(boom.getLocation().toVector());
+                if (v.lengthSquared() > 16 || v.lengthSquared() < 0.01) continue;
+                o.setVelocity(v.normalize().multiply(1.2).setY(0.5));
+            }
             run.eliminate(boom, "ist explodiert");
             newHolder();
         }
@@ -109,6 +130,14 @@ public final class HotPotato extends Minigame {
     }
 
     @Override
+    public void onProjectileHit(org.bukkit.event.entity.ProjectileHitEvent e) {
+        if (!(e.getEntity().getShooter() instanceof Player d) || d != holder || !(e.getHitEntity() instanceof Player victim)) return;
+        if (!run.isAlive(victim) || victim == holder || passCooldown > 0) return;
+        give(victim);
+        for (Player p : run.online()) Msg.send(p, run.name(d) + " <mut>wirft die Kartoffel zu " + run.name(victim) + "<mut>!");
+    }
+
+    @Override
     public void onEliminate(Player p) {
         if (p == holder) {
             holder = null;
@@ -119,6 +148,7 @@ public final class HotPotato extends Minigame {
 
     @Override
     public void cleanup() {
+        powerUps.cleanup();
         if (holder != null && holder.isOnline()) holder.setGlowing(false);
     }
 }

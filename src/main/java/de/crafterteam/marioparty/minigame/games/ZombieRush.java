@@ -26,6 +26,8 @@ public final class ZombieRush extends Minigame {
 
     private static final int HALF = 13;
     private final List<Zombie> zombies = new ArrayList<>();
+    private final List<org.bukkit.entity.Monster> extras = new ArrayList<>();
+    private int wave;
 
     public ZombieRush(MinigameRunner run) {
         super(run);
@@ -78,6 +80,43 @@ public final class ZombieRush extends Minigame {
 
     @Override
     public void tick(int t) {
+        extras.removeIf(e -> !e.isValid());
+        // alle 20 s eine neue Welle mit Skeletten
+        if (t % 400 == 20) {
+            wave++;
+            for (Player p : run.online()) {
+                Msg.title(p, "<bad><b>Welle " + wave, wave >= 3 ? "<mut>Skelette schießen zurück!" : "<mut>Haltet durch!", 30);
+                p.playSound(p.getLocation(), Sound.ENTITY_ZOMBIE_VILLAGER_CONVERTED, 0.6f, 0.8f);
+            }
+            for (int i = 0; i < Math.min(2 + wave, 6) && wave >= 2; i++) {
+                double a = run.game().random().nextDouble() * Math.PI * 2;
+                Location at = new Location(run.world(), run.cx() + Math.cos(a) * (HALF - 2) + 0.5, run.floorY() + 1, run.cz() + Math.sin(a) * (HALF - 2) + 0.5);
+                var sk = run.world().spawn(at, org.bukkit.entity.Skeleton.class, s -> {
+                    s.setShouldBurnInDay(false);
+                    s.setPersistent(false);
+                    s.customName(Msg.mm("<txt>Skelett"));
+                });
+                extras.add(sk);
+            }
+        }
+        // Waffen-Upgrades nach Punkten
+        if (t % 20 == 0) {
+            for (Player p : run.alive()) {
+                int s = run.score(p.getUniqueId());
+                Material want = s >= 25 ? Material.DIAMOND_SWORD : s >= 10 ? Material.IRON_SWORD : Material.STONE_SWORD;
+                var cur = p.getInventory().getItem(0);
+                if (cur == null || cur.getType() != want) {
+                    ItemStack sword = Items.make(want, "mg", "<ok><b>Zombie-Schreck");
+                    sword.editMeta(m -> m.setUnbreakable(true));
+                    boolean upgrade = cur != null && cur.getType() != want && cur.getType() != Material.AIR;
+                    p.getInventory().setItem(0, sword);
+                    if (upgrade) {
+                        Msg.title(p, "", "<ok>Waffen-Upgrade!", 20);
+                        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.4f);
+                    }
+                }
+            }
+        }
         zombies.removeIf(z -> !z.isValid());
         int every = Math.max(12, 40 - run.elapsedTicks() / 60);
         if (t % every != 0 || zombies.size() >= 12 + run.size() * 3) return;
@@ -93,10 +132,12 @@ public final class ZombieRush extends Minigame {
             default -> off;
         };
         boolean brute = run.game().random().nextInt(8) == 0;
+        boolean baby = !brute && wave >= 2 && run.game().random().nextInt(5) == 0;
         Location at = new Location(run.world(), run.cx() + x + 0.5, run.floorY() + 1, run.cz() + z + 0.5);
         Zombie zb = run.world().spawn(at, Zombie.class, zz -> {
             zz.setShouldBurnInDay(false);
-            zz.setAdult();
+            if (baby) zz.setBaby();
+            else zz.setAdult();
             zz.setPersistent(false);
             zz.setRemoveWhenFarAway(false);
             zz.getEquipment().clear();
@@ -117,7 +158,9 @@ public final class ZombieRush extends Minigame {
 
     @Override
     public void onDamage(Player victim, EntityDamageEvent e) {
-        if (!run.running() || !(e instanceof EntityDamageByEntityEvent ev) || !(ev.getDamager() instanceof Zombie)) {
+        org.bukkit.entity.Entity src = e instanceof EntityDamageByEntityEvent ev0 ? ev0.getDamager() : null;
+        if (src instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof org.bukkit.entity.Skeleton sk) src = sk;
+        if (!run.running() || !(src instanceof Zombie || src instanceof org.bukkit.entity.Skeleton)) {
             e.setCancelled(true);
             return;
         }
@@ -132,6 +175,16 @@ public final class ZombieRush extends Minigame {
 
     @Override
     public void onEntityDeath(EntityDeathEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.Skeleton sk && extras.contains(sk)) {
+            e.getDrops().clear();
+            e.setDroppedExp(0);
+            Player k = sk.getKiller();
+            if (k != null && run.contains(k)) {
+                run.addScore(k, 2);
+                k.playSound(k.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1f);
+            }
+            return;
+        }
         if (!(e.getEntity() instanceof Zombie z) || !zombies.contains(z)) return;
         e.getDrops().clear();
         e.setDroppedExp(0);
@@ -144,12 +197,15 @@ public final class ZombieRush extends Minigame {
 
     @Override
     public String status(UUID id) {
-        return "<ok>☠ <txt><b>" + run.score(id) + "</b> <mut>Punkte";
+        return "<ok>☠ <txt><b>" + run.score(id) + "</b> <mut>Punkte <dim>· <bad>Welle " + Math.max(1, wave)
+                + " <dim>· <mut>Eisen ab 10, Diamant ab 25";
     }
 
     @Override
     public void cleanup() {
         for (Zombie z : zombies) z.remove();
+        for (var x : extras) x.remove();
+        extras.clear();
         zombies.clear();
     }
 }
