@@ -133,6 +133,9 @@ public final class Menus {
                 case DUEL -> "Fordere jemanden zum Duell heraus";
                 case GHOST -> "Münzen oder einen Stern stehlen";
                 case DRAGON -> "Der Drache schlägt zu …";
+                case LUCKY -> "Glücksrad mit guten Überraschungen";
+                case UNLUCKY -> "Pech: Münzen, Items oder Felder weg";
+                case CHANCE -> "Chance Time: wer gibt wem was?";
             };
             g.set(slot++, Items.make(t.outer, null, "<b>" + t.label + " <txt>" + t.display, "<mut>" + desc), null);
         }
