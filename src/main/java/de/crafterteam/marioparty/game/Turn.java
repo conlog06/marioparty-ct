@@ -325,8 +325,9 @@ public final class Turn {
             for (int i = 0; i < gp.diceCount; i++) ranges.add(new int[]{1, m});
         }
         int dice = ranges.size();
-        int max = 1;
-        for (int[] r : ranges) max = Math.max(max, r[1]);
+        int maxFace = 1;
+        for (int[] r : ranges) maxFace = Math.max(maxFace, r[1]);
+        final int max = maxFace;
         Cosmetics.DiceStyle s = style();
         // Block "anstoßen"
         if (diceBlock != null && diceBlock.isValid()) {
