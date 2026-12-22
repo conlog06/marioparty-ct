@@ -88,7 +88,7 @@ final class Podium {
         }
         GamePlayer winner = rank.get(0);
         for (Player p : game.audience()) {
-            Msg.title(p, winner.tagName() + " <acc><b>gewinnt!", "<star>★ " + winner.stars + " <dim>· <coin>● " + winner.coins, 100);
+            Msg.title(p, winner.tagName() + " <acc><b>gewinnt!", game.race() ? "<mut>Als Erster im Ziel!" : "<star>★ " + winner.stars + " <dim>· <coin>● " + winner.coins, 100);
             plugin.pack().playTo(p, p.getLocation(), "game.win", Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
         }
         // Konfetti & Feuerwerk

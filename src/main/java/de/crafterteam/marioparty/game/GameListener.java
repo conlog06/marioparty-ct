@@ -126,6 +126,8 @@ public final class GameListener implements Listener {
         GamePlayer gp = g.player(p);
         switch (tag) {
             case "figure" -> g.menus().figure(p);
+            case "mgvote" -> g.menus().minigameVote(p, 0);
+            case "rules" -> g.menus().rules(p);
             case "vote_board" -> g.menus().boardVote(p);
             case "vote_rounds" -> g.menus().roundsVote(p);
             case "info" -> g.menus().info(p);

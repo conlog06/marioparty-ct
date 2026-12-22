@@ -91,6 +91,100 @@ public final class Menus {
         g.fill().open(p);
     }
 
+    /** Minispielabstimmung: bis zu 3 Lieblings-Minigames wählen; die beliebtesten kommen im Spiel öfter dran */
+    public void minigameVote(Player p, int page) {
+        Gui g = new Gui(p, Gui.Texture.MGVOTE, "<txt>Minispielabstimmung");
+        List<de.crafterteam.marioparty.minigame.MinigameType> top = game.topMinigames();
+        int[] topSlots = {2, 3, 4, 5, 6};
+        for (int i = 0; i < topSlots.length; i++) {
+            if (i < top.size()) {
+                var t = top.get(i);
+                g.set(topSlots[i], Items.make(t.icon, null, "<acc><b>" + t.display, "<mut>Platz " + (i + 1) + " · <txt>" + game.mgVotes(t) + " Stimmen"), null);
+            } else g.set(topSlots[i], Items.model(Items.make(Material.GRAY_DYE, null, "<dim>Noch frei", "<mut>Stimm für ein Minigame ab!"), "empty_slot"), null);
+        }
+        g.set(7, Items.model(Items.make(Material.PURPLE_DYE, null, "<#C084FC><b>Zufall",
+                "<mut>Ab und zu kommt auch ein Minigame,", "<mut>das niemand gewählt hat."), "random_mg"), null);
+        List<de.crafterteam.marioparty.minigame.MinigameType> all = new ArrayList<>();
+        for (var t : de.crafterteam.marioparty.minigame.MinigameType.values()) if (t != de.crafterteam.marioparty.minigame.MinigameType.BOSS) all.add(t);
+        int per = 27, pages = Math.max(1, (all.size() + per - 1) / per);
+        int pg = Math.max(0, Math.min(pages - 1, page));
+        int max = plugin.getConfig().getInt("minigame-vote.max-votes", 3);
+        for (int i = 0; i < per && pg * per + i < all.size(); i++) {
+            var t = all.get(pg * per + i);
+            boolean mine = game.mgVoted(p, t);
+            List<String> lore = new ArrayList<>();
+            lore.add("");
+            for (String line : wrap(t.description, 38)) lore.add("<txt>" + line);
+            lore.add("");
+            lore.add("<mut>Steuerung: <txt>" + t.controls);
+            lore.add(t.team ? "<ok>Auch als Team-Spiel" : "<bad>Teams sind verboten!");
+            if (t.duel) lore.add("<#E879F9>Auch als Duell");
+            lore.add("<mut>Stimmen: <txt>" + game.mgVotes(t));
+            lore.add("");
+            lore.add(mine ? "<acc>Linksklick <dim>» <txt>Stimme zurücknehmen" : "<acc>Linksklick <dim>» <txt>Minispiel wählen");
+            ItemStack it = Items.make(t.icon, null, (mine ? "<ok>✔ " : "<acc>") + "<b>" + t.display, lore.toArray(String[]::new));
+            if (mine) Items.glow(it, true);
+            g.set(18 + i, it, pl -> {
+                if (!game.state().lobby()) return;
+                if (!game.toggleMgVote(pl, t)) {
+                    Msg.send(pl, "<bad>Du hast schon " + max + " Stimmen vergeben – nimm erst eine zurück.");
+                    pl.playSound(pl.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                    return;
+                }
+                click(pl);
+                minigameVote(pl, pg);
+            });
+        }
+        g.set(46, Items.model(Items.make(Material.ARROW, null, "<txt>« Zurück"), "next"), pg > 0 ? pl -> minigameVote(pl, pg - 1) : null);
+        g.set(49, Items.make(Material.PAPER, null, "<txt>Seite " + (pg + 1) + "/" + pages,
+                "<mut>Du kannst bis zu <txt>" + max + "<mut> Minigames wählen."), null);
+        g.set(52, Items.model(Items.make(Material.ARROW, null, "<txt>Weiter »"), "next"), pg < pages - 1 ? pl -> minigameVote(pl, pg + 1) : null);
+        g.fill().open(p);
+    }
+
+    private static List<String> wrap(String text, int width) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String w : text.split(" ")) {
+            if (line.length() + w.length() + 1 > width && !line.isEmpty()) {
+                out.add(line.toString());
+                line.setLength(0);
+            }
+            if (!line.isEmpty()) line.append(' ');
+            line.append(w);
+        }
+        if (!line.isEmpty()) out.add(line.toString());
+        return out;
+    }
+
+    /** Spielerklärung als Buch */
+    public void rules(Player p) {
+        boolean race = game.state().lobby() ? game.leadingIsRace() : game.race();
+        List<String> pages = new ArrayList<>();
+        if (race) {
+            pages.add("<b>MC Party</b>\n\nDu trittst gegen andere Spieler an und ziehst mit dem Würfel über ein Spielbrett. "
+                    + "Wer zuerst im <b>Ziel</b> ist, gewinnt!\n\nZwischen den Runden spielt ihr Minigames und erspielt euch bessere Würfel.");
+            pages.add("<b>Minigames</b>\n\nViele verschiedene Minigames testen Geschick, Reaktion, Strategie und PvP.\n\n"
+                    + "Die <b>besten 3</b> jedes Minigames bekommen einen zusätzlichen Würfel für ihren nächsten Wurf.");
+            pages.add("<b>Würfel</b>\n\nJeder würfelt normal mit 1–6. Dazu kommen:\n\n"
+                    + "<#B8860B>■</#B8860B> Goldwürfel (4–6)\n<gray>■</gray> Silberwürfel (2–5)\n<#A0522D>■</#A0522D> Bronzewürfel (1–3)\n\n"
+                    + "Zusatzwürfel werden beim nächsten Wurf automatisch mitgewürfelt.");
+            pages.add("<b>Spielbrett</b>\n\nDie Bretter unterscheiden sich in Länge und Aussehen. "
+                    + "Ereignis-, Glücks- und Pechfelder werfen dich vor oder zurück, Chance Time tauscht Plätze, "
+                    + "im Duell gibt es einen Goldwürfel.");
+        } else {
+            pages.add("<b>MC Party</b>\n\nWürfle dich übers Brett, sammle Münzen und kauf Sterne. "
+                    + "Wer am Ende die meisten <b>Sterne</b> hat, gewinnt!");
+            pages.add("<b>Minigames</b>\n\nNach jeder Runde gibt es ein Minigame. Je besser du abschneidest, desto mehr Münzen bekommst du.");
+            pages.add("<b>Felder</b>\n\nBlau +3 Münzen, Rot −3, Ereignis, Glück, Pech, Chance Time, Shop, Duell, Geist und Drache.");
+        }
+        pages.add("<b>Tipps</b>\n\n• Ein schlechter Wurf lässt sich mit einem guten Minigame ausgleichen.\n"
+                + "• Stimm in der Minispielabstimmung für deine Lieblingsspiele.\n• Hab Spaß – Glück kann alles drehen!");
+        List<net.kyori.adventure.text.Component> comps = new ArrayList<>();
+        for (String s : pages) comps.add(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize("<black>" + s));
+        p.openBook(net.kyori.adventure.inventory.Book.book(Msg.mm("MC Party"), Msg.mm("CrafterTeam"), comps));
+    }
+
     public void roundsVote(Player p) {
         if (!game.state().lobby()) return;
         Gui g = new Gui(p, Gui.Texture.VOTE, "<info>Rundenzahl");

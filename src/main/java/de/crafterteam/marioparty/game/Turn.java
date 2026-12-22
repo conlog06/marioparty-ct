@@ -72,6 +72,11 @@ public final class Turn {
         return game.board();
     }
 
+    /** Ziel der Bewegung: im Wettrennen das Ziel, sonst der Stern */
+    private int target() {
+        return game.race() ? game.raceInfo().goal() : board().starIndex();
+    }
+
     private Cosmetics.DiceStyle style() {
         return plugin.cosmetics().diceStyle(gp);
     }
@@ -168,10 +173,10 @@ public final class Turn {
 
     private void botBeforeRoll() {
         if (gp.items.isEmpty() || game.random().nextInt(100) >= 60) return;
-        int dist = board().distance(gp.field, board().starIndex());
+        int dist = board().distance(gp.field, target());
         PartyItem pick = null;
         if (gp.items.contains(PartyItem.GOLDEN_DICE) && dist <= 10) pick = PartyItem.GOLDEN_DICE;
-        else if (gp.items.contains(PartyItem.WARP_PIPE) && dist > 12 && gp.coins >= plugin.getConfig().getInt("star-cost", 20))
+        else if (gp.items.contains(PartyItem.WARP_PIPE) && dist > 12 && (game.race() || gp.coins >= plugin.getConfig().getInt("star-cost", 20)))
             pick = PartyItem.WARP_PIPE;
         else if (gp.items.contains(PartyItem.THIEF_GLOVE)) pick = PartyItem.THIEF_GLOVE;
         else for (PartyItem i : List.of(PartyItem.TRIPLE_DICE, PartyItem.DOUBLE_DICE, PartyItem.MUSHROOM))
@@ -209,9 +214,9 @@ public final class Turn {
             case MUSHROOM -> gp.bonusSteps += 3;
             case GOLDEN_DICE -> {
                 if (gp.bot) {
-                    int dist = board().distance(gp.field, board().starIndex());
+                    int dist = board().distance(gp.field, target());
                     consume(item);
-                    gp.fixedRoll = Math.max(1, Math.min(plugin.getConfig().getInt("dice-max", 10), dist));
+                    gp.fixedRoll = Math.max(1, Math.min(plugin.getConfig().getInt(game.race() ? "race.dice-max" : "dice-max", 10), dist));
                     return;
                 }
                 game.menus().goldenDice(p, n -> {
@@ -223,6 +228,24 @@ public final class Turn {
                 return;
             }
             case THIEF_GLOVE -> {
+                if (game.race()) {
+                    List<GamePlayer> withDice = new ArrayList<>();
+                    for (GamePlayer o : game.players().values()) if (o != gp && !o.bonusDice.isEmpty()) withDice.add(o);
+                    if (withDice.isEmpty()) {
+                        if (p != null) Msg.send(p, "<bad>Niemand hat Zusatzwürfel zum Stehlen.");
+                        return;
+                    }
+                    java.util.function.Consumer<GamePlayer> stealDie = t -> {
+                        if (!canUseItem() || !gp.items.contains(item) || t.bonusDice.isEmpty()) return;
+                        consume(item);
+                        BonusDie d = t.bonusDice.remove(0);
+                        gp.bonusDice.add(d);
+                        game.broadcast(gp.tagName() + " <mut>klaut " + t.tagName() + " <mut>einen " + d.display + "<mut>!");
+                    };
+                    if (gp.bot) stealDie.accept(withDice.get(0));
+                    else game.menus().pickPlayer(p, "Wem einen Würfel klauen?", withDice, false, stealDie);
+                    return;
+                }
                 List<GamePlayer> targets = new ArrayList<>();
                 for (GamePlayer o : game.players().values()) if (o != gp && o.coins > 0) targets.add(o);
                 if (targets.isEmpty()) {
@@ -240,6 +263,19 @@ public final class Turn {
                 return;
             }
             case WARP_PIPE -> {
+                if (game.race()) {
+                    consume(item);
+                    game.raceInfo().moveBy(gp, 5);
+                    if (gp.finishPlace > 0) {
+                        cleanup();
+                        later(40);
+                        return;
+                    }
+                    if (counter != null) counter.remove();
+                    if (diceBlock != null) diceBlock.remove();
+                    spawnDiceBlock();
+                    return;
+                }
                 game.placeOn(gp, board().prev(board().starIndex()));
                 gp.teleport(game.standLocation(gp));
                 Location l = gp.location();
@@ -282,8 +318,15 @@ public final class Turn {
         Player p = p();
         if (p != null) Hud.setDiceGlow(p, false);
         if (counter == null || !counter.isValid()) spawnDiceBlock();
-        int dice = gp.diceCount;
-        int max = Math.max(2, plugin.getConfig().getInt("dice-max", 10));
+        List<int[]> ranges = new ArrayList<>();
+        if (game.race()) ranges.addAll(game.raceInfo().diceFor(gp));
+        else {
+            int m = Math.max(2, plugin.getConfig().getInt("dice-max", 10));
+            for (int i = 0; i < gp.diceCount; i++) ranges.add(new int[]{1, m});
+        }
+        int dice = ranges.size();
+        int max = 1;
+        for (int[] r : ranges) max = Math.max(max, r[1]);
         Cosmetics.DiceStyle s = style();
         // Block "anstoßen"
         if (diceBlock != null && diceBlock.isValid()) {
@@ -314,7 +357,8 @@ public final class Turn {
                         diceBlock.teleport(spot);
                     }
                 } else if (local == 22) {
-                    int v = gp.fixedRoll > 0 ? gp.fixedRoll : 1 + game.random().nextInt(max);
+                    int[] r = ranges.get(Math.min(die, ranges.size() - 1));
+                    int v = gp.fixedRoll > 0 && die == 0 ? gp.fixedRoll : r[0] + game.random().nextInt(r[1] - r[0] + 1);
                     sum += v;
                     counter.text(Msg.mm("<acc><b>" + v));
                     for (Player o : game.audience())
@@ -436,7 +480,7 @@ public final class Turn {
         int[] options = board().forward(field, gp.prevField);
         int best = options[0], bd = Integer.MAX_VALUE;
         for (int o : options) {
-            int d = board().distance(o, board().starIndex());
+            int d = board().distance(o, target());
             if (d < bd) {
                 bd = d;
                 best = o;
@@ -464,11 +508,21 @@ public final class Turn {
         for (Player o : game.audience())
             plugin.pack().playTo(o, to, "board.step", Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.6f, 1.2f + remaining * 0.04f);
 
-        if (gp.field == board().starIndex()) {
+        if (game.race() && gp.field == target()) {
+            pause();
+            if (!teleport) gp.teleport(to);
+            remaining = 0;
+            phase = Phase.LANDED;
+            if (counter != null) counter.remove();
+            game.raceInfo().reachGoal(gp);
+            later(60);
+            return;
+        }
+        if (!game.race() && gp.field == board().starIndex()) {
             pause();
             if (!teleport) gp.teleport(to);
             starPrompt();
-        } else if (f.type == FieldType.SHOP) {
+        } else if (f.type == FieldType.SHOP && !game.race()) {
             pause();
             if (!teleport) gp.teleport(to);
             shopPrompt();
@@ -600,6 +654,10 @@ public final class Turn {
         if (phase == Phase.DONE) return;
         if (!gp.present()) {
             finish();
+            return;
+        }
+        if (game.race()) {
+            game.raceInfo().land(gp, this::finish);
             return;
         }
         Field f = board().field(gp.field);

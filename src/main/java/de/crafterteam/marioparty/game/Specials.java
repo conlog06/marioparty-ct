@@ -231,6 +231,14 @@ final class Specials {
             mark.remove();
             if (game.state() != GameState.BOARD) return;
             at.getWorld().spawnParticle(Particle.WAX_ON, at.clone().add(0.4, 0.4, 0.4), 30, 0.4, 0.4, 0.4, 0.2);
+            if (game.race()) {
+                game.broadcast("<#FDE047>Versteckter Block! " + gp.tagName() + " <mut>findet etwas!");
+                if (kind == 1) giveItem(game, gp, "<#FDE047>Versteckter Block! ");
+                else game.raceInfo().giveDie(gp, kind == 2 ? BonusDie.GOLD : BonusDie.SILVER);
+                gp.hiddenBlocks++;
+                Bukkit.getScheduler().runTaskLater(plugin, done, 35L);
+                return;
+            }
             switch (kind) {
                 case 2 -> {
                     game.broadcast("<#FDE047>Versteckter Block! " + gp.tagName() + " <mut>findet einen <star>★ Stern<mut>!");
@@ -259,7 +267,10 @@ final class Specials {
         TAX("Sturm", "Der Spitzenreiter verliert Münzen an den Letzten."),
         SHUFFLE("Erdrutsch", "Zwei Spieler tauschen die Plätze."),
         STAR_MOVE("Sternschnuppe", "Der Stern zieht weiter."),
-        STAR_SALE("Sternenfest", "Sterne kosten diese Runde 5 ● weniger.");
+        STAR_SALE("Sternenfest", "Sterne kosten diese Runde 5 ● weniger."),
+        TAILWIND("Rückenwind", "Alle rücken 2 Felder vor."),
+        HEADWIND("Gegenwind", "Der Führende muss 3 Felder zurück."),
+        DICE_RAIN("Würfelregen", "Alle bekommen einen Bronzewürfel.");
 
         final String display, text;
 
@@ -274,6 +285,7 @@ final class Specials {
         String id = game.board().def().id().toLowerCase(Locale.ROOT);
         CustomBoard cb = plugin.boards().custom(id);
         List<BoardEvent> out = new ArrayList<>();
+        if (game.race()) return new ArrayList<>(List.of(BoardEvent.TAILWIND, BoardEvent.HEADWIND, BoardEvent.DICE_RAIN, BoardEvent.SHUFFLE));
         if (cb != null && !cb.events.isEmpty()) {
             for (String s : cb.events) {
                 try {
@@ -322,6 +334,20 @@ final class Specials {
                 case LAVA -> game.roundMods().red = 2;
                 case STAR_SALE -> game.roundMods().starDiscount = 5;
                 case STAR_MOVE -> game.board().placeStar(Set.of());
+                case TAILWIND -> {
+                    for (GamePlayer o : new ArrayList<>(game.players().values())) if (o.finishPlace == 0) game.raceInfo().moveBy(o, 2);
+                }
+                case HEADWIND -> {
+                    for (GamePlayer o : game.ranking()) {
+                        if (o.finishPlace > 0) continue;
+                        game.broadcast(o.tagName() + " <mut>kämpft gegen den Wind.");
+                        game.raceInfo().moveBy(o, -3);
+                        break;
+                    }
+                }
+                case DICE_RAIN -> {
+                    for (GamePlayer o : game.players().values()) if (o.finishPlace == 0) o.bonusDice.add(BonusDie.BRONZE);
+                }
                 case TAX -> {
                     List<GamePlayer> rank = game.ranking();
                     if (rank.size() > 1) {

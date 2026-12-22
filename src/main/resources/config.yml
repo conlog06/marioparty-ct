@@ -13,6 +13,34 @@ countdown: 45
 countdown-full: 10
 
 # Brettspiel
+# ── Wettrennen (wie MC Party auf Cytooxien) ─────────────────────
+# Aktiv auf Brettern mit "race: true" in der Brett-Datei (z. B. Voxel Party) – oder überall mit all-boards: true.
+race:
+  all-boards: false
+  dice-max: 6
+  # Sicherheitsnetz: nach so vielen Runden gewinnt, wer am nächsten am Ziel ist
+  max-rounds: 20
+  # true = Spiel endet, sobald der Erste im Ziel ist; false = weiterspielen bis alle da sind
+  end-on-first-finish: true
+# Minispielabstimmung im Wartebereich
+minigame-vote:
+  max-votes: 3
+  # die beliebtesten N Minigames …
+  pool: 5
+  # … kommen mit dieser Wahrscheinlichkeit dran (Rest: Zufall)
+  pool-chance: 0.75
+# Hinweis-Text im Wartebereich (wechselt alle 8 Sekunden)
+lobby-hints:
+  enabled: true
+  distance: 6
+  height: 3
+  lines:
+    - "Die besten 3 Spieler in einem Minispiel erhalten je nach Platzierung einen zusätzlichen Würfel."
+    - "Stimm mit dem Controller in deiner Hotbar für deine Lieblings-Minigames ab!"
+    - "Ereignisfelder können dich nach vorne oder zurück werfen."
+    - "Wer zuerst im Ziel ist, gewinnt!"
+    - "Im Duell gibt es einen Goldwürfel (4–6) zu gewinnen."
+
 # ── Neu in 2.4 ───────────────────────────────────────────────
 # Versteckte Blöcke: Chance pro Landung, Anteil Stern/Item (Rest = Münzen)
 hidden-block:

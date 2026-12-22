@@ -34,6 +34,9 @@ public final class GamePlayer {
     public int minigameCoins, steps, events, minigameWins, duelsWon, starsBought, shortcuts, dragons, maxCoins;
     /** Für Siegerehrung & Boni */
     public int reds, hiddenBlocks, coinsLost, betsWon;
+    /** Wettrennen: Zusatzwürfel für den nächsten Wurf, Zielplatz (0 = noch unterwegs) */
+    public final List<BonusDie> bonusDice = new ArrayList<>();
+    public int finishPlace;
     /** Glücksfeld-Boni */
     public int nextDice;
     public boolean starDiscount;

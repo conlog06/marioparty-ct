@@ -44,6 +44,9 @@ public final class CustomBoard implements BoardDef {
     public final List<String> events = new ArrayList<>();
     /** Musik-Thema (pilzwald, wueste, eisgipfel, vulkan, geisterschloss, stadt) – leer = automatisch */
     public String music = "";
+    /** Wettrennen-Modus (wer zuerst im Ziel ist, gewinnt) und Zielfeld (-1 = automatisch: am weitesten vom Start) */
+    public boolean race;
+    public int goal = -1;
     public final List<Node> nodes = new ArrayList<>();
 
     public CustomBoard(String id, String world) {
@@ -103,6 +106,8 @@ public final class CustomBoard implements BoardDef {
         b.freeWalk = y.getBoolean("free-walk", false);
         b.events.addAll(y.getStringList("events"));
         b.music = y.getString("music", "");
+        b.race = y.getBoolean("race", false);
+        b.goal = y.getInt("goal", -1);
         for (Object o : y.getList("teleports", List.of())) {
             if (!(o instanceof List<?> l) || l.size() < 6) continue;
             double[] t = new double[6];
@@ -143,6 +148,8 @@ public final class CustomBoard implements BoardDef {
         y.set("free-walk", freeWalk);
         if (!events.isEmpty()) y.set("events", events);
         if (!music.isBlank()) y.set("music", music);
+        if (race) y.set("race", true);
+        if (goal >= 0) y.set("goal", goal);
         List<List<Double>> tps = new ArrayList<>();
         for (double[] t : teleports) {
             List<Double> l = new ArrayList<>();

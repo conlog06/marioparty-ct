@@ -32,6 +32,7 @@ GUIS = [
     ("profile", "\ue00b", 6, (40, 150, 200), (12, 60, 92), (210, 240, 255), "dots"),
     ("cosmetics", "\ue00c", 6, (60, 180, 120), (16, 80, 50), (210, 255, 230), "coins"),
     ("minigame", "\ue00d", 3, (230, 90, 90), (110, 24, 40), (255, 226, 200), "stars"),
+    ("mgvote", "\ue00e", 6, (200, 200, 205), (110, 110, 120), (255, 255, 255), "dots"),
 ]
 
 
@@ -282,6 +283,27 @@ def cross():
     return im
 
 
+def controller():
+    im, d = canvas()
+    d.rounded_rectangle([0, 4, 15, 12], radius=3, fill=(60, 90, 160, 255), outline=K)
+    d.rectangle([3, 7, 5, 9], fill=(230, 230, 240, 255))
+    d.rectangle([2, 8, 6, 8], fill=(230, 230, 240, 255))
+    d.rectangle([4, 6, 4, 10], fill=(230, 230, 240, 255))
+    for (x, y, c) in ((11, 6, (240, 200, 60, 255)), (13, 8, (230, 60, 60, 255)), (11, 10, (70, 200, 90, 255)), (9, 8, (70, 140, 240, 255))):
+        d.rectangle([x, y, x + 1, y + 1], fill=c)
+    return im
+
+
+def flag():
+    im, d = canvas()
+    d.line([3, 1, 3, 15], fill=(120, 90, 60, 255), width=2)
+    for y in range(2, 9, 2):
+        for x in range(5, 15, 2):
+            c = (250, 250, 250, 255) if ((x // 2 + y // 2) % 2) else (30, 30, 35, 255)
+            d.rectangle([x, y, x + 1, y + 1], fill=c)
+    return im
+
+
 def empty():
     im, d = canvas()
     d.rounded_rectangle([2, 2, 13, 13], radius=2, outline=(255, 255, 255, 90))
@@ -368,6 +390,11 @@ ICONS = {
     "profile": head_icon, "cosmetics": emerald, "achievements": medal, "quests": scroll,
     "ready": lambda: check(True), "not_ready": lambda: check(False),
     "path_main": lambda: signpost(False), "path_short": lambda: signpost(True),
+    "controller": controller, "goal": flag,
+    "die_gold": lambda: die(6, face=(255, 210, 60, 255), dot=(110, 60, 0, 255), shade=(210, 150, 30, 255)),
+    "die_silver": lambda: die(5, face=(225, 230, 240, 255), dot=(60, 60, 80, 255), shade=(160, 165, 185, 255)),
+    "die_bronze": lambda: die(3, face=(214, 140, 80, 255), dot=(70, 30, 10, 255), shade=(160, 90, 40, 255)),
+    "random_mg": lambda: die(1, face=(200, 120, 240, 255), dot=(255, 255, 255, 255), shade=(140, 70, 180, 255)),
 }
 
 # ── Hüte (3D-Modelle, über custom_model_data auf Vanilla-Items) ───

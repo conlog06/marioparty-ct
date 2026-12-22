@@ -120,6 +120,20 @@ public enum MinigameType {
         return null;
     }
 
+    /** Mit Wahrscheinlichkeit chance aus den gewählten Minigames, sonst wie pick() */
+    public static MinigameType pickPreferred(MarioParty plugin, int players, boolean team, List<MinigameType> recent, Random random,
+                                             List<MinigameType> pool, double chance) {
+        if (!pool.isEmpty() && random.nextDouble() < chance) {
+            List<MinigameType> ok = new ArrayList<>();
+            for (MinigameType t : pool) if (players >= t.minPlayers && (!team || t.team)) ok.add(t);
+            List<MinigameType> fresh = new ArrayList<>(ok);
+            fresh.removeAll(recent);
+            List<MinigameType> from = fresh.isEmpty() ? ok : fresh;
+            if (!from.isEmpty()) return from.get(random.nextInt(from.size()));
+        }
+        return pick(plugin, players, false, team, recent, random);
+    }
+
     /** Für 1-gegen-3 */
     public static MinigameType pickOneVsThree(MarioParty plugin, List<MinigameType> recent, Random random) {
         List<String> disabled = new ArrayList<>();

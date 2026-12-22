@@ -303,7 +303,7 @@ public final class MinigameRunner {
 
     /** Wetten nur bei Jeder-gegen-jeden mit mind. 3 Spielern, vor dem Start */
     private boolean bettable() {
-        return !duel && !teams() && players.size() >= 3 && phase == Phase.INTRO
+        return !duel && !teams() && players.size() >= 3 && phase == Phase.INTRO && !game.race()
                 && plugin.getConfig().getBoolean("bets.enabled", true) && type != MinigameType.BOSS;
     }
 

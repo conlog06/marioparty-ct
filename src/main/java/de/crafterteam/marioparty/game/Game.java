@@ -60,6 +60,7 @@ public final class Game {
     private final List<UUID> order = new ArrayList<>();
     private OrderRoll intro;
     private Podium podium;
+    private Race race;
     /** Spieler, die während des Spiels rausgeflogen sind (ein Bot spielt für sie weiter) */
     private final Set<UUID> away = new HashSet<>();
     private RoundMods mods = new RoundMods();
@@ -68,6 +69,20 @@ public final class Game {
     public static final class RoundMods {
         public boolean sale;
         public int blue = 1, red = 1, starDiscount;
+    }
+
+    /** Läuft gerade ein Wettrennen (wer zuerst im Ziel ist)? */
+    public boolean race() {
+        return race != null;
+    }
+
+    Race raceInfo() {
+        return race;
+    }
+
+    /** Wettrennen: Felder bis zum Ziel */
+    public int remaining(GamePlayer gp) {
+        return race == null ? 0 : race.remaining(gp);
     }
 
     public RoundMods roundMods() {
@@ -175,7 +190,7 @@ public final class Game {
 
     /** Letzte Runden: blaue/rote Felder doppelt */
     public boolean finalRounds() {
-        return !state.lobby() && rounds > 0 && round > rounds - plugin.getConfig().getInt("final-rounds", 5);
+        return race == null && !state.lobby() && rounds > 0 && round > rounds - plugin.getConfig().getInt("final-rounds", 5);
     }
 
     /** Musik nur auf dem Brett (nicht in Minigames, Start-Animation oder Siegerehrung) */
@@ -231,6 +246,11 @@ public final class Game {
     /** Platzierung: Sterne, dann Münzen */
     public List<GamePlayer> ranking() {
         List<GamePlayer> l = new ArrayList<>(players.values());
+        if (race != null) {
+            l.sort(Comparator.comparingInt((GamePlayer g) -> g.finishPlace == 0 ? Integer.MAX_VALUE : g.finishPlace)
+                    .thenComparingInt(g -> race.remaining(g)).thenComparingInt(g -> -g.minigameWins));
+            return l;
+        }
         l.sort(Comparator.comparingInt((GamePlayer g) -> -g.stars).thenComparingInt(g -> -g.coins));
         return l;
     }
@@ -307,6 +327,7 @@ public final class Game {
             default -> {
             }
         }
+        lobbyExtras();
         hud.sidebarAll();
     }
 
@@ -376,6 +397,8 @@ public final class Game {
             return;
         }
         GamePlayer gp = players.remove(p.getUniqueId());
+        p.hideBossBar(lobbyBar);
+        if (state.lobby()) mgVotes.remove(p.getUniqueId());
         boardVotes.remove(p.getUniqueId());
         roundVotes.remove(p.getUniqueId());
         if (gp == null) return;
@@ -500,6 +523,97 @@ public final class Game {
         return best;
     }
 
+    public boolean leadingIsRace() {
+        return Race.enabledFor(plugin, leadingBoard());
+    }
+
+    /** Feldanzahl des führenden Bretts (für das Scoreboard) */
+    public String leadingFields() {
+        BoardDef b = leadingBoard();
+        var cb = b.custom() ? plugin.boards().custom(b.id()) : null;
+        return cb != null ? String.valueOf(cb.nodes.size()) : "~40";
+    }
+
+    // ── Minispielabstimmung ──────────────────────────────────────
+
+    private final Map<UUID, Set<MinigameType>> mgVotes = new HashMap<>();
+
+    public int mgVotes(MinigameType t) {
+        int n = 0;
+        for (Set<MinigameType> s : mgVotes.values()) if (s.contains(t)) n++;
+        return n;
+    }
+
+    public boolean mgVoted(Player p, MinigameType t) {
+        return mgVotes.getOrDefault(p.getUniqueId(), Set.of()).contains(t);
+    }
+
+    /** Stimme an/aus. @return false, wenn schon das Maximum vergeben ist */
+    public boolean toggleMgVote(Player p, MinigameType t) {
+        Set<MinigameType> s = mgVotes.computeIfAbsent(p.getUniqueId(), k -> new HashSet<>());
+        if (s.remove(t)) return true;
+        if (s.size() >= plugin.getConfig().getInt("minigame-vote.max-votes", 3)) return false;
+        s.add(t);
+        return true;
+    }
+
+    /** Die meistgewählten Minigames (für die Auswahl im Spiel) */
+    public List<MinigameType> topMinigames() {
+        List<MinigameType> l = new ArrayList<>();
+        for (MinigameType t : MinigameType.values()) if (t != MinigameType.BOSS && mgVotes(t) > 0) l.add(t);
+        l.sort((a, b) -> Integer.compare(mgVotes(b), mgVotes(a)));
+        return l.subList(0, Math.min(plugin.getConfig().getInt("minigame-vote.pool", 5), l.size()));
+    }
+
+    // ── Hinweis-Hologramm & Countdown-Leiste im Wartebereich ─────
+
+    private org.bukkit.entity.TextDisplay hint;
+    private int hintIndex;
+    private final net.kyori.adventure.bossbar.BossBar lobbyBar = net.kyori.adventure.bossbar.BossBar.bossBar(Msg.mm(""), 1f,
+            net.kyori.adventure.bossbar.BossBar.Color.PURPLE, net.kyori.adventure.bossbar.BossBar.Overlay.PROGRESS);
+
+    private void lobbyExtras() {
+        List<Player> on = online();
+        if (state.lobby()) {
+            String text;
+            float prog;
+            if (state == GameState.COUNTDOWN) {
+                int m = countdown / 60, s = countdown % 60;
+                text = "<txt>Das Spiel startet in " + (m > 0 ? m + (m == 1 ? " Minute " : " Minuten ") : "") + s + (s == 1 ? " Sekunde" : " Sekunden");
+                prog = Math.max(0f, Math.min(1f, countdown / (float) Math.max(1, plugin.getConfig().getInt("countdown", 45))));
+            } else {
+                text = "<txt>Warte auf Spieler <dim>(" + humans() + "/" + minPlayers() + ")";
+                prog = Math.min(1f, humans() / (float) Math.max(1, minPlayers()));
+            }
+            lobbyBar.name(Msg.mm(text));
+            lobbyBar.progress(prog);
+            for (Player p : on) p.showBossBar(lobbyBar);
+        } else for (Player p : on) p.hideBossBar(lobbyBar);
+        // Hinweis-Text (wechselt alle 8 Sekunden)
+        if (!plugin.getConfig().getBoolean("lobby-hints.enabled", true)) return;
+        List<String> hints = plugin.getConfig().getStringList("lobby-hints.lines");
+        if (hints.isEmpty()) return;
+        Location base = waitingSpawn();
+        if (base == null || base.getWorld() == null) return;
+        boolean fresh = hint == null || !hint.isValid();
+        if (fresh) {
+            Location at = base.clone().add(base.getDirection().setY(0).normalize().multiply(plugin.getConfig().getDouble("lobby-hints.distance", 6)))
+                    .add(0, plugin.getConfig().getDouble("lobby-hints.height", 3), 0);
+            hint = at.getWorld().spawn(at, org.bukkit.entity.TextDisplay.class, t -> {
+                t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+                t.setPersistent(false);
+                t.setShadowed(true);
+                t.setLineWidth(260);
+                t.setBackgroundColor(org.bukkit.Color.fromARGB(90, 0, 0, 0));
+                t.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.AxisAngle4f(),
+                        new org.joml.Vector3f(1.6f), new org.joml.AxisAngle4f()));
+            });
+        }
+        if (fresh || ticks % 160 < 20) {
+            hint.text(Msg.mm("<#FDE047><b>HINWEIS</b>\n<txt>" + hints.get(hintIndex++ % hints.size())));
+        }
+    }
+
     public int leadingRounds() {
         int best = plugin.getConfig().getInt("default-rounds", 10);
         for (int r : plugin.getConfig().getIntegerList("rounds-options")) if (votes(r) > votes(best)) best = r;
@@ -566,15 +680,24 @@ public final class Game {
 
     // ── Spielstart ───────────────────────────────────────────────
 
+    private List<MinigameType> votedPool = List.of();
+
     private void startGame() {
         state = GameState.BUILDING;
+        votedPool = new ArrayList<>(topMinigames());
+        if (!votedPool.isEmpty()) {
+            StringBuilder sb = new StringBuilder("<acc>Gewählte Minigames: ");
+            for (int i = 0; i < votedPool.size(); i++) sb.append(i == 0 ? "<txt>" : "<dim>, <txt>").append(votedPool.get(i).display);
+            broadcast(sb.toString());
+        }
         BoardDef map = leadingBoard();
         if (boardVotes.isEmpty()) {
             List<BoardDef> choices = plugin.boards().choices(id);
             map = choices.get(random.nextInt(choices.size()));
         }
         plugin.boards().lock(map, id);
-        rounds = leadingRounds();
+        for (Player p : online()) p.hideBossBar(lobbyBar);
+        rounds = Race.enabledFor(plugin, map) ? plugin.getConfig().getInt("race.max-rounds", 20) : leadingRounds();
         round = 0;
         addBots();
         board = new Board(plugin, map, random.nextLong(), plugin.world().boardOrigin(id));
@@ -600,7 +723,15 @@ public final class Game {
             if (p != null) Hud.reset(p, GameMode.ADVENTURE);
         }
         int s0 = board.start();
-        board.placeStar(Set.of(s0, board.next(s0), board.advance(s0, 2), board.advance(s0, 3)));
+        race = null;
+        if (Race.enabledFor(plugin, board.def())) {
+            race = new Race(plugin, this);
+            race.setup();
+            for (GamePlayer gp : players.values()) {
+                gp.finishPlace = 0;
+                gp.bonusDice.clear();
+            }
+        } else board.placeStar(Set.of(s0, board.next(s0), board.advance(s0, 2), board.advance(s0, 3)));
         hud.sidebarAll();
         if (!plugin.getConfig().getBoolean("order-roll", true)) {
             List<UUID> shuffled = new ArrayList<>(players.keySet());
@@ -682,7 +813,7 @@ public final class Game {
     private void startRound() {
         if (state != GameState.BOARD) return;
         round++;
-        if (round > rounds) {
+        if (round > rounds || race != null && race.over()) {
             endGame();
             return;
         }
@@ -710,9 +841,13 @@ public final class Game {
 
     private void nextTurn() {
         if (state != GameState.BOARD || turn != null) return;
+        if (race != null && race.over()) {
+            endGame();
+            return;
+        }
         while (turnIndex < order.size()) {
             GamePlayer gp = players.get(order.get(turnIndex++));
-            if (gp == null || !gp.present()) continue;
+            if (gp == null || !gp.present() || gp.finishPlace > 0) continue;
             turn = new Turn(plugin, this, gp);
             turn.start();
             return;
@@ -793,7 +928,8 @@ public final class Game {
         boolean team = !finale && list.size() == 4 && r < c.getDouble("team-chance", 0.3);
         boolean ovt = !finale && !team && list.size() == 4 && r < c.getDouble("team-chance", 0.3) + c.getDouble("one-vs-three-chance", 0.2);
         MinigameType type = finale ? MinigameType.BOSS : ovt ? MinigameType.pickOneVsThree(plugin, recent, random)
-                : MinigameType.pick(plugin, list.size(), false, team, recent, random);
+                : MinigameType.pickPreferred(plugin, list.size(), team, recent, random, votedPool,
+                c.getDouble("minigame-vote.pool-chance", 0.75));
         if (type == null && (team || ovt)) {
             team = false;
             ovt = false;
@@ -878,6 +1014,21 @@ public final class Game {
         List<List<UUID>> placements = new ArrayList<>(humanPlacements);
         for (GamePlayer gp : players.values())
             if (gp.bot) placements.add(random.nextInt(placements.size() + 1), new ArrayList<>(List.of(gp.id)));
+        if (race != null) {
+            race.minigameRewards(placements);
+            for (GamePlayer gp : players.values()) {
+                gp.betOn = null;
+                if (!placements.isEmpty() && placements.get(0).contains(gp.id)) gp.minigameWins++;
+                Player p = gp.player();
+                if (p == null) continue;
+                Hud.reset(p, GameMode.ADVENTURE);
+                p.teleport(standLocation(gp));
+                hud.boardHotbar(p, gp);
+            }
+            hud.sidebarAll();
+            startRoundLater();
+            return;
+        }
         List<Integer> rewards = plugin.getConfig().getIntegerList("minigame-rewards");
         int place = 0;
         StringBuilder sb = new StringBuilder("<acc><b>" + type.display + "</b> <dim>– Ergebnis");
@@ -935,15 +1086,25 @@ public final class Game {
 
     /** Duell zweier Spieler (Duellfeld). Mit Bot: Münzwurf statt Minigame. done läuft danach im Hauptthread. */
     public void duel(GamePlayer a, GamePlayer b, Runnable done) {
-        int stake = Math.min(plugin.getConfig().getInt("duel-stake", 10), Math.min(a.coins, b.coins));
+        int stake = race != null ? 0 : Math.min(plugin.getConfig().getInt("duel-stake", 10), Math.min(a.coins, b.coins));
         a.coins -= stake;
         b.coins -= stake;
         int pot = stake * 2 + (stake == 0 ? 5 : 0);
         Player pa = a.player(), pb = b.player();
         MinigameType type = pa != null && pb != null ? MinigameType.pick(plugin, 2, true, false, recent, random) : null;
         broadcast("<#E879F9><b>⚔ Duell!</b> " + a.tagName() + " <mut>gegen " + b.tagName()
-                + " <dim>· <mut>Pott: <coin>" + pot + " ●<dim> · <txt>" + (type == null ? "Münzwurf" : type.display));
+                + (race != null ? " <dim>· <mut>Preis: " + BonusDie.GOLD.display : " <dim>· <mut>Pott: <coin>" + pot + " ●")
+                + "<dim> · <txt>" + (type == null ? "Münzwurf" : type.display));
         Consumer<GamePlayer> finish = winner -> {
+            if (race != null) {
+                if (winner != null) {
+                    winner.duelsWon++;
+                    race.giveDie(winner, BonusDie.GOLD);
+                } else broadcast("<mut>Unentschieden – kein Preis.");
+                hud.sidebarAll();
+                Bukkit.getScheduler().runTaskLater(plugin, done, 30L);
+                return;
+            }
             if (winner != null) {
                 winner.duelsWon++;
                 addCoins(winner, pot);
@@ -996,9 +1157,9 @@ public final class Game {
             turn.abort();
             turn = null;
         }
-        for (Player p : audience()) Msg.title(p, "<acc><b>Spielende!", "<mut>Zeit für die Bonussterne …", 60);
+        for (Player p : audience()) Msg.title(p, "<acc><b>Spielende!", race != null ? "<mut>Auf zur Siegerehrung …" : "<mut>Zeit für die Bonussterne …", 60);
         List<Runnable> steps = new ArrayList<>();
-        if (plugin.getConfig().getBoolean("bonus-stars", true) && players.size() > 1) {
+        if (race == null && plugin.getConfig().getBoolean("bonus-stars", true) && players.size() > 1) {
             steps.add(() -> bonus("Minigame-Star", "die meisten Münzen in Minigames", g -> g.minigameCoins));
             steps.add(() -> bonus("Lauf-Star", "die meisten gelaufenen Felder", g -> g.steps));
             steps.add(() -> bonus("Glückspilz-Star", "die meisten Ereignisfelder", g -> g.events));
@@ -1040,8 +1201,9 @@ public final class Game {
         int place = 0;
         for (GamePlayer g : rank) {
             place++;
-            sb.append("\n <dim>").append(place).append(". ").append(g.tagName())
-                    .append(" <star>★").append(g.stars).append(" <coin>●").append(g.coins);
+            sb.append("\n <dim>").append(place).append(". ").append(g.tagName());
+            if (race != null) sb.append(g.finishPlace > 0 ? " <acc>🏁 im Ziel" : " <mut>noch " + race.remaining(g) + " Felder");
+            else sb.append(" <star>★").append(g.stars).append(" <coin>●").append(g.coins);
         }
         broadcast(sb.toString());
         plugin.music().stop(this);
@@ -1073,6 +1235,7 @@ public final class Game {
 
     /** Zurück in den Wartebereich – nächste Runde kann direkt starten. */
     public void reset() {
+        race = null;
         if (podium != null) podium.clear();
         podium = null;
         away.clear();
@@ -1093,6 +1256,7 @@ public final class Game {
         order.clear();
         boardVotes.clear();
         roundVotes.clear();
+        mgVotes.clear();
         List<Player> all = new ArrayList<>(online());
         for (UUID u : spectators) {
             Player p = Bukkit.getPlayer(u);

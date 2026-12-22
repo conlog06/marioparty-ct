@@ -62,20 +62,24 @@ public final class Hud {
     public void waitingHotbar(Player p, GamePlayer gp) {
         PlayerInventory inv = p.getInventory();
         inv.clear();
-        inv.setItem(0, armor(Items.model(Items.make(Material.LEATHER_CHESTPLATE, "figure", "<acc><b>Figur wählen",
-                "<mut>Deine Farbe auf dem Brett", "", "<dim>» Rechtsklick"), "figure"), gp == null ? null : gp.color));
-        inv.setItem(5, Items.model(Items.make(Material.PLAYER_HEAD, "profile", "<pri><b>Profil",
-                "<mut>Level, Erfolge, Quests, Statistiken", "", "<dim>» Rechtsklick"), "profile"));
-        inv.setItem(6, Items.model(Items.make(Material.EMERALD, "cosmetics", "<ok><b>Kosmetik-Shop",
-                "<mut>Hüte, Spuren, Würfel, Siegestänze", "", "<dim>» Rechtsklick"), "cosmetics"));
-        inv.setItem(1, Items.model(Items.make(Material.FILLED_MAP, "vote_board", "<pri><b>Brett-Abstimmung",
+        // Aufbau wie MC Party: Minispielabstimmung, Spielerklärung, …, Kosmetik, Verlassen
+        inv.setItem(0, Items.model(Items.make(Material.NOTE_BLOCK, "mgvote", "<acc><b>Minispielabstimmung",
+                "<mut>Welche Minigames willst du spielen?", "", "<dim>» Rechtsklick"), "controller"));
+        inv.setItem(1, Items.model(Items.make(Material.WRITTEN_BOOK, "rules", "<#E879F9><b>Spielerklärung",
+                "<mut>So funktioniert MC Party", "", "<dim>» Rechtsklick"), "info"));
+        inv.setItem(2, Items.model(Items.make(Material.FILLED_MAP, "vote_board", "<pri><b>Map-Abstimmung",
                 "<mut>Auf welchem Brett wird gespielt?", "", "<dim>» Rechtsklick"), "vote_board"));
-        inv.setItem(2, Items.model(Items.make(Material.CLOCK, "vote_rounds", "<info><b>Rundenzahl",
-                "<mut>Wie viele Runden?", "", "<dim>» Rechtsklick"), "vote_rounds"));
-        inv.setItem(4, Items.model(Items.make(Material.BOOK, "info", "<ok><b>So geht's",
-                "<mut>Regeln, Felder & Items", "", "<dim>» Rechtsklick"), "info"));
-        if (plugin.network().lobbyConfigured())
-            inv.setItem(8, Items.model(Items.make(Material.RED_BED, "leave", "<bad><b>Zur Lobby", "<dim>» Rechtsklick"), "leave"));
+        inv.setItem(3, armor(Items.model(Items.make(Material.LEATHER_CHESTPLATE, "figure", "<acc><b>Figur wählen",
+                "<mut>Deine Farbe auf dem Brett", "", "<dim>» Rechtsklick"), "figure"), gp == null ? null : gp.color));
+        inv.setItem(4, Items.make(Material.CHEST, "cosmetics", "<ok><b>Kosmetik",
+                "<mut>Hüte, Spuren, Würfel, Siegestänze", "", "<dim>» Rechtsklick"));
+        inv.setItem(5, Items.model(Items.make(Material.PLAYER_HEAD, "profile", "<pri><b>Profil",
+                "<mut>Level, Erfolge, Saison, Statistiken", "", "<dim>» Rechtsklick"), "profile"));
+        if (!game.leadingIsRace())
+            inv.setItem(6, Items.model(Items.make(Material.CLOCK, "vote_rounds", "<info><b>Rundenzahl",
+                    "<mut>Wie viele Runden?", "", "<dim>» Rechtsklick"), "vote_rounds"));
+        inv.setItem(8, Items.model(Items.make(Material.BARRIER, "leave", "<bad><b>Verlassen",
+                plugin.network().lobbyConfigured() ? "<mut>Zurück zur Lobby" : "<mut>Spiel verlassen", "", "<dim>» Rechtsklick"), "no"));
         plugin.pack().apply(p);
     }
 
@@ -87,7 +91,14 @@ public final class Hud {
         inv.setItem(1, Items.model(Items.make(Material.BUNDLE, "bag", "<ok><b>Item-Tasche",
                 "<mut>Deine Items (" + gp.items.size() + "/" + GamePlayer.MAX_ITEMS + ")", "", "<dim>» Rechtsklick"), "bag"));
         inv.setItem(2, Items.model(Items.make(Material.GOLD_INGOT, "ranking", "<star><b>Rangliste",
-                "<mut>Sterne, Münzen, Items", "", "<dim>» Rechtsklick"), "ranking"));
+                game.race() ? "<mut>Wer ist am nächsten am Ziel?" : "<mut>Sterne, Münzen, Items", "", "<dim>» Rechtsklick"), "ranking"));
+        if (game.race() && !gp.bonusDice.isEmpty()) {
+            BonusDie d = gp.bonusDice.get(0);
+            ItemStack it = Items.model(Items.make(d.material, null, d.display + " <dim>×" + gp.bonusDice.size(),
+                    "<mut>Wird bei deinem nächsten Wurf", "<mut>automatisch mitgewürfelt."), d.model);
+            it.setAmount(Math.min(64, gp.bonusDice.size()));
+            inv.setItem(3, it);
+        }
         inv.setItem(4, Items.model(Items.make(Material.BOOK, "info", "<ok><b>So geht's", "<dim>» Rechtsklick"), "info"));
         if (plugin.network().lobbyConfigured())
             inv.setItem(8, Items.model(Items.make(Material.RED_BED, "leave", "<bad><b>Spiel verlassen", "<dim>» Rechtsklick"), "leave"));
@@ -143,9 +154,14 @@ public final class Hud {
         l.add("<dim>────────────");
         if (s.lobby()) {
             if (plugin.games().all().size() > 1) l.add("<mut>Spiel <txt>#" + (game.id() + 1));
-            l.add("<mut>Spieler <txt>" + game.humans() + "<dim>/<txt>" + game.maxPlayers());
-            l.add("<mut>Brett <txt>" + game.leadingBoard().display());
-            l.add("<mut>Runden <txt>" + game.leadingRounds());
+            l.add("<#E879F9><b>MAP");
+            l.add("<txt>" + game.leadingBoard().display());
+            l.add("<#E879F9><b>FELDER");
+            l.add("<txt>" + game.leadingFields() + " Felder");
+            l.add("<#E879F9><b>MODUS");
+            l.add("<txt>" + (game.leadingIsRace() ? "Spielbrett" : "Sterne · " + game.leadingRounds() + " Runden"));
+            l.add("<#E879F9><b>SPIELER");
+            l.add("<txt>" + game.humans() + "<dim>/<txt>" + game.maxPlayers());
             l.add(" ");
             l.add(s == GameState.COUNTDOWN ? "<mut>Start in <acc>" + Msg.time(game.countdown())
                     : "<mut>Warte auf <txt>" + Math.max(0, game.minPlayers() - game.humans()) + "<mut> Spieler …");
@@ -157,9 +173,21 @@ public final class Hud {
             if (game.board() != null) l.add("<mut>Brett " + game.board().color() + game.board().display());
             l.add(" ");
             int place = 0;
+            if (game.race()) {
+                l.add("<mut>Ziel nach <txt>" + game.raceInfo().length() + " Feldern");
+                l.add(" ");
+            }
             for (GamePlayer gp : game.ranking()) {
                 place++;
                 boolean turn = game.currentTurnPlayer() == gp;
+                if (game.race()) {
+                    StringBuilder dice = new StringBuilder();
+                    for (BonusDie d : gp.bonusDice) dice.append(d == BonusDie.GOLD ? "<#FDE047>■" : d == BonusDie.SILVER ? "<#E5E7EB>■" : "<#F59E0B>■");
+                    l.add((turn ? "<acc>▶ " : "<dim>" + place + ". ") + gp.color.tag() + Msg.esc(cut(gp.name)) + (gp.bot ? "<dim>⚙" : "")
+                            + (gp.finishPlace > 0 ? " <acc>🏁" : " <txt>" + game.remaining(gp)) + " " + dice);
+                    if (l.size() >= 13) break;
+                    continue;
+                }
                 l.add((turn ? "<acc>▶ " : "<dim>" + place + ". ") + gp.color.tag() + Msg.esc(cut(gp.name)) + (gp.bot ? "<dim>⚙" : "")
                         + " <star>★" + gp.stars + " <coin>●" + gp.coins);
                 if (l.size() >= 13) break;
