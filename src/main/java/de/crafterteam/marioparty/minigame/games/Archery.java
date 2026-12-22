@@ -2,6 +2,7 @@ package de.crafterteam.marioparty.minigame.games;
 
 import de.crafterteam.marioparty.minigame.Minigame;
 import de.crafterteam.marioparty.minigame.MinigameRunner;
+import de.crafterteam.marioparty.util.Msg;
 import de.crafterteam.marioparty.util.Items;
 import de.crafterteam.marioparty.world.Builder;
 import org.bukkit.Location;
