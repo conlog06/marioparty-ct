@@ -61,7 +61,16 @@ Eigene Maps gibt es nur einmal: Läuft ein Spiel darauf, ist sie für parallele 
 | ⬛ Duell `⚔` | Gegner wählen, 1-gegen-1-Minigame um je 10 Münzen (gegen Bots: Münzwurf) |
 | 🟪 Geist | Gratis 5–15 Münzen klauen – oder für 40 Münzen einen Stern |
 | 🟫 Drache | Feueratem, Sternenraub, Drachensteuer, Münzschmelze … oder selten Gnade |
+| 🩷 Glück | Münzsack, Gratis-Item, Goldregen, Doppelwürfel (nächster Zug), Sternrabatt (halber Preis) |
+| ⬜ Pech | Loch in der Tasche, Item verloren, Spende an den Letzten, 3 Felder zurück, Blitz (−¼ Münzen) |
+| 🟨 Chance Time | Drei Walzen: **wer** gibt **wem** **was** – Münzen, einen Stern oder Münzen/Sterne tauschen |
 | ★ Stern | wandert nach jedem Kauf weiter |
+
+**Versteckte Blöcke:** Bei jeder Landung kann ein unsichtbarer Block auftauchen – Münzen, ein Item oder (selten) ein Stern (`hidden-block.*`).
+
+**Brett-Ereignisse:** Ab Runde 2 passiert zu Rundenbeginn manchmal etwas auf dem ganzen Brett, je nach Brett unterschiedlich:
+Münzregen, Ausverkauf (Shop −50 %), Glücksrunde (Blau doppelt), Lavarunde (Rot doppelt), Sturm (Erster zahlt an Letzten),
+Erdrutsch (Platztausch), Sternschnuppe (Stern zieht um), Sternenfest (Stern −5 ●). Eigene Bretter: `events: [SALE, LAVA, …]` in der Brett-Datei.
 
 Abkürzungen sind schneller, bestehen aber vor allem aus Drachen-, Geister- und roten Feldern.
 
@@ -75,7 +84,12 @@ Abkürzungen sind schneller, bestehen aber vor allem aus Drachen-, Geister- und 
 | Diebeshandschuh | 12 | bis zu 10 Münzen stehlen |
 | Warp-Röhre | 20 | direkt vor den Stern |
 
-## Minigames (16)
+## Minigames (16 + Boss-Finale)
+- **Minigame-Roulette:** Vor jedem Minigame laufen die Namen durch, bis eins stehen bleibt.
+- **Modi:** Jeder gegen jeden, 2 gegen 2, **1 gegen 3** (bei 4 Spielern; im Punkte-Spiel zählt der Schnitt pro Spieler, beim Versteckspiel sucht der Einzelne), Duell.
+- **Wetten:** Im Vorschau-Menü 5 ● auf den Sieger setzen – richtig getippt gibt das Dreifache (`bets.*`).
+- **Boss-Finale:** In der letzten Runde kämpfen alle gemeinsam gegen den Riesen-Ravager. Punkte = Schaden, der letzte Treffer gibt Bonus (`boss-finale.*`).
+
 | Minigame | Typ | Duell | 2v2 |
 |---|---|---|---|
 | Spleef | Last Man Standing, Schaufel + Schneebälle | ✔ | ✔ |
@@ -111,12 +125,18 @@ Einzelne Minigames lassen sich mit `disabled-minigames` abschalten.
 ## Mehrere Spiele, Bots, Zuschauer
 - `games: N` – N Spiele gleichzeitig, jedes mit eigenem Wartebereich, Brett und Arena. Neue Spieler landen im vollsten Spiel mit Platz; `/mp join <nr>`, `/mp list`. Chat & Tab pro Spiel.
 - **Bots** würfeln, kaufen Sterne, nehmen Abkürzungen zum Stern, nutzen Items und fordern Duelle – im Minigame werden sie zufällig platziert.
+- **Reconnect:** Wer rausfliegt, wird von einem Bot vertreten (Figur „[offline]“) und übernimmt beim Wiederkommen automatisch wieder.
+- **Partys:** Mit BungeeSystem ab 1.12.5 landen Party-Mitglieder im selben Spiel (`party.keep-together`).
+- **Siegerehrung:** Podest über dem Startfeld (nur Barrieren + Displays, die Map bleibt unberührt), Konfetti, danach ein Rückblick:
+  Meiste Münzen, Minigame-König, Pechvogel, Schatzsucher, Wandersmann, Duellant, Wett-Profi.
+- **Musik:** Jedes Brett hat einen eigenen Loop (6 Themen, im Resourcepack). Abschaltbar mit `/mp musik` oder im Profil; Lautstärke über „Musik/Schallplatten“. Eigene Bretter: `music: vulkan`.
+- **Saison:** Jeden Monat neu – Punkte für Platzierung und Sterne, `/mp saison`, Coins für die Top 10 beim Monatswechsel (`season.*`).
 - **Zuschauer:** Die Kamera folgt automatisch dem Spieler am Zug (im Profil abschaltbar, Shift = frei fliegen).
 
 ## Befehle
 | Befehl | Recht |
 |---|---|
-| `/mp join [nr]`, `/mp list`, `/mp profil`, `/mp shop`, `/mp stats [Spieler]`, `/mp top [wins\|stars\|games\|minigame-wins\|xp\|duels]`, `/mp minigames` | – |
+| `/mp join [nr]`, `/mp list`, `/mp profil`, `/mp shop`, `/mp stats [Spieler]`, `/mp top [wins\|stars\|games\|minigame-wins\|xp\|duels]`, `/mp saison`, `/mp musik`, `/mp minigames` | – |
 | `/mp start [nr]` · `/mp stop [nr]` | `marioparty.admin` |
 | `/mp test <minigame> [nr]` – Minigame im Wartebereich testen | `marioparty.admin` |
 | `/mp setlobby` · `/mp resetlobby` · `/mp reload` · `/mp update` | `marioparty.admin` |
@@ -130,7 +150,7 @@ Einzelne Minigames lassen sich mit `disabled-minigames` abschalten.
 - **Nametags** mit Rang-Prefix, im Spiel in Figurfarbe. **Chat** mit Figurfarbe, Rang und Clantag (`chat.format`).
 
 ## PlaceholderAPI
-`%mp_wins%`, `%mp_games%`, `%mp_stars%`, `%mp_level%`, `%mp_xp%`, `%mp_minigame_wins%`, `%mp_duels%`, `%mp_achievements%` –
+`%mp_wins%`, `%mp_games%`, `%mp_stars%`, `%mp_level%`, `%mp_xp%`, `%mp_minigame_wins%`, `%mp_duels%`, `%mp_achievements%`, `%mp_season%`, `%mp_season_points%`, `%mp_season_top_<1-10>_name%`, `%mp_season_top_<1-10>_points%` –
 im Spiel zusätzlich `%mp_state%`, `%mp_game%`, `%mp_round%`, `%mp_rounds%`, `%mp_board%`, `%mp_coins%`, `%mp_board_stars%`, `%mp_place%`, `%mp_players%`.
 
 ## Netzwerk
