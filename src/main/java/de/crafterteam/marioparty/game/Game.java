@@ -269,6 +269,10 @@ public final class Game {
     }
 
     public void shutdown() {
+        for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(lobbyBar);
+        if (hint != null) hint.remove();
+        if (intro != null) intro.cancel();
+        if (podium != null) podium.clear();
         if (task != null) task.cancel();
         if (turn != null) turn.abort();
         if (minigame != null) minigame.abort();
@@ -599,7 +603,12 @@ public final class Game {
         if (fresh) {
             Location at = base.clone().add(base.getDirection().setY(0).normalize().multiply(plugin.getConfig().getDouble("lobby-hints.distance", 6)))
                     .add(0, plugin.getConfig().getDouble("lobby-hints.height", 3), 0);
+            // alte Hinweis-Texte (z. B. nach /mp reload) entfernen
+            String tag = "mp_hint_" + id;
+            for (var en : at.getWorld().getNearbyEntities(at, 4, 4, 4))
+                if (en.getScoreboardTags().contains(tag)) en.remove();
             hint = at.getWorld().spawn(at, org.bukkit.entity.TextDisplay.class, t -> {
+                t.addScoreboardTag(tag);
                 t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
                 t.setPersistent(false);
                 t.setShadowed(true);

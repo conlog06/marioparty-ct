@@ -99,6 +99,11 @@ public class OrderRoll {
         }));
     }
 
+    /** Fliegt dieser Spieler gerade (Animation)? */
+    public boolean flying(GamePlayer gp) {
+        return phase == Phase.FLY && gp != null && flyIndex < order.size() && order.get(flyIndex).equals(gp.id);
+    }
+
     public boolean rolling() {
         return phase == Phase.ROLL;
     }

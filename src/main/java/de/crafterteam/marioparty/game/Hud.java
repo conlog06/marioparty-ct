@@ -78,8 +78,8 @@ public final class Hud {
         if (!game.leadingIsRace())
             inv.setItem(6, Items.model(Items.make(Material.CLOCK, "vote_rounds", "<info><b>Rundenzahl",
                     "<mut>Wie viele Runden?", "", "<dim>» Rechtsklick"), "vote_rounds"));
-        inv.setItem(8, Items.model(Items.make(Material.BARRIER, "leave", "<bad><b>Verlassen",
-                plugin.network().lobbyConfigured() ? "<mut>Zurück zur Lobby" : "<mut>Spiel verlassen", "", "<dim>» Rechtsklick"), "no"));
+        if (plugin.network().lobbyConfigured())
+            inv.setItem(8, Items.model(Items.make(Material.BARRIER, "leave", "<bad><b>Verlassen", "<mut>Zurück zur Lobby", "", "<dim>» Rechtsklick"), "no"));
         plugin.pack().apply(p);
     }
 

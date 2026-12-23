@@ -423,9 +423,13 @@ public final class Turn {
         }
         Field f = board().fieldAt(l);
         if (f != null && f.index != gp.field) {
-            boolean forward = false;
-            if (board().free()) forward = f.index != gp.prevField;
-            else for (int n : cur.next()) if (n == f.index) forward = true;
+            boolean adjacent = false;
+            for (int n : cur.next()) if (n == f.index) adjacent = true;
+            // nicht benachbart (z. B. über ein Feld gesprungen oder Abkürzung über die Wiese): ignorieren, kein Feld überspringen
+            if (!adjacent && f.index != gp.prevField) {
+                // weiter wie bisher
+            } else {
+            boolean forward = adjacent && (!board().free() || f.index != gp.prevField);
             if (forward) {
                 idleTicks = 0;
                 enterField(f.index, false);
@@ -436,6 +440,7 @@ public final class Turn {
                 p.playSound(l, Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
             }
             return;
+            }
         }
         // vom Weg abgekommen (eigene Maps ohne Wände)
         int maxAway = board().free() ? 90 : 30;
@@ -565,7 +570,7 @@ public final class Turn {
 
     private void chooseBranch(Field cur) {
         int a = cur.next()[0], b = cur.next()[1];
-        int star = board().starIndex();
+        int star = target();
         int da = board().distance(a, star), db = board().distance(b, star);
         if (gp.bot) {
             pendingNext = db < da ? b : a;

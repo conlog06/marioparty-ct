@@ -187,6 +187,8 @@ final class Race {
             for (BonusDie d : gp.bonusDice) sb.append(sb.isEmpty() ? "" : "<mut>, ").append(d.display);
             game.broadcast(gp.tagName() + " <mut>würfelt zusätzlich mit " + sb + "<mut>.");
             gp.bonusDice.clear();
+            Player p = gp.player();
+            if (p != null) game.hud().boardHotbar(p, gp);
         }
         return l;
     }
@@ -202,6 +204,7 @@ final class Race {
                 GamePlayer gp = game.players().get(u);
                 if (gp == null || gp.finishPlace > 0) continue;
                 gp.bonusDice.add(die);
+                gp.minigamePodiums++;
                 sb.append("\n <dim>").append(place + 1).append(". ").append(gp.tagName()).append(" <dim>→ ").append(die.label());
                 Player p = gp.player();
                 if (p != null) Msg.title(p, die.display + "!", "<mut>Zusätzlicher Würfel für deinen nächsten Wurf", 50);

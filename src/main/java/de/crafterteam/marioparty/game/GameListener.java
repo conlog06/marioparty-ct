@@ -101,6 +101,8 @@ public final class GameListener implements Listener {
         Player p = e.getPlayer();
         MinigameRunner run = games().runnerOf(p);
         if (run != null) {
+            // Bau-Minigames (Überleben): Abbruch anderer Plugins (Lobby-/Bauschutz) aufheben, sonst geht Abbauen/Bauen nicht
+            if (run.running() && p.getGameMode() == GameMode.SURVIVAL && e.getAction() != Action.PHYSICAL) e.setCancelled(false);
             if (run.running()) run.minigame().onInteract(p, e);
             if (e.getAction() == Action.PHYSICAL || e.getAction() == Action.RIGHT_CLICK_BLOCK && !admin(p)) {
                 // Türen, Truhen, Druckplatten … nicht benutzen (Blöcke setzen bleibt möglich)
@@ -208,6 +210,15 @@ public final class GameListener implements Listener {
         plugin.getServer().getScheduler().runTask(plugin, () -> gui.closed(p));
     }
 
+    /** Rohstoffe (z. B. BedWars-Spawner) im Minigame immer aufheben lassen */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPickup(org.bukkit.event.entity.EntityPickupItemEvent e) {
+        if (!(e.getEntity() instanceof Player p)) return;
+        MinigameRunner run = games().runnerOf(p);
+        if (run != null) e.setCancelled(!(run.running() && run.isAlive(p) && p.getGameMode() == GameMode.SURVIVAL));
+        else if (partyWorld(p.getWorld()) && !admin(p)) e.setCancelled(true);
+    }
+
     @EventHandler
     public void onDrop(PlayerDropItemEvent e) {
         if (partyWorld(e.getPlayer().getWorld()) && !admin(e.getPlayer())) e.setCancelled(true);
@@ -239,7 +250,11 @@ public final class GameListener implements Listener {
         Game g = games().of(p);
         GamePlayer gp = g == null ? null : g.player(p);
         // Aus der Welt gefallen → zurück
-        if (g != null && g.intro() != null) return;   // Start-Würfeln & Flug-Animation
+        if (g != null && g.intro() != null) {   // Start-Würfeln & Flug-Animation
+            Location ws = g.waitingSpawn();
+            if (!g.intro().flying(gp) && ws != null && to.getWorld() == ws.getWorld() && to.getY() < ws.getY() - 14) p.teleport(ws);
+            return;
+        }
         double floor = g != null && g.board() != null && gp != null && !g.state().lobby() ? g.board().field(gp.field).y : PartyWorld.Y;
         if (to.getY() < floor - 14) {
             if (g != null && g.board() != null && gp != null && !g.state().lobby()) p.teleport(g.standLocation(gp));
