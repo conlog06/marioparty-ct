@@ -49,6 +49,7 @@ final class Podium {
     }
 
     void show(List<GamePlayer> rank) {
+        if (rank.isEmpty() || game.board() == null) return;
         Location start = game.board().field(game.board().start()).stand();
         base = start.clone().add(0, plugin.getConfig().getInt("podium.height", 24), 0);
         base.setX(base.getBlockX() + 0.5);
