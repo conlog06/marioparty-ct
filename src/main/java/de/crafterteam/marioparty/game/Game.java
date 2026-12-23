@@ -1285,6 +1285,12 @@ public final class Game {
         players.clear();
         spectators.clear();
         for (Player p : all) {
+            if (de.crafterteam.marioparty.util.TurnierHook.shared()) {
+                // gemeinsamer Server: nach dem Spiel zurück in die Turnier-Lobby statt in die nächste Runde
+                p.hideBossBar(lobbyBar);
+                plugin.games().release(p);
+                continue;
+            }
             if (joinable()) join(p);
             else spectate(p);
         }
