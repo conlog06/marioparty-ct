@@ -52,7 +52,7 @@ public final class TabList implements Listener {
     }
 
     private boolean enabled() {
-        return plugin.getConfig().getBoolean("tablist.enabled", true);
+        return plugin.getConfig().getBoolean("tablist.enabled", true) && !de.crafterteam.marioparty.util.TurnierHook.shared();
     }
 
     private static boolean ingame(Game g) {
@@ -215,6 +215,7 @@ public final class TabList implements Listener {
         Game sg = plugin.games().of(source);
         if (plugin.games().all().size() > 1)
             e.viewers().removeIf(v -> v instanceof Player vp && plugin.games().of(vp) != sg && !vp.hasPermission("marioparty.admin"));
+        if (sg == null && de.crafterteam.marioparty.util.TurnierHook.shared()) return;   // Chat außerhalb der Spiele gehört dem Server
         GamePlayer gp = sg == null ? null : sg.player(source);
         String figure = gp != null && gp.color != null ? gp.color.tag() + "■ " : "";
         Component prefix = plugin.ranks().prefix(source), name = plugin.ranks().name(source), suffix = plugin.ranks().suffix(source);

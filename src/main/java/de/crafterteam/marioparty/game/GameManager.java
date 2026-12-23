@@ -84,6 +84,15 @@ public final class GameManager {
     }
 
     public void handleJoin(Player p) {
+        if (de.crafterteam.marioparty.util.TurnierHook.shared()) {
+            // gemeinsamer Server mit dem Turnier-Plugin: nur der Wiedereinstieg, sonst niemanden übernehmen
+            for (Game running : games)
+                if (running.isAway(p.getUniqueId()) && running.rejoin(p)) {
+                    plugin.pack().send(p);
+                    return;
+                }
+            return;
+        }
         plugin.pack().send(p);
         for (Game running : games)
             if (running.isAway(p.getUniqueId()) && running.rejoin(p)) return;
@@ -91,6 +100,13 @@ public final class GameManager {
         if (g != null) plugin.network().requestParty(p);
         if (g != null) g.join(p);
         else games.get(0).spectate(p);
+    }
+
+    /** Gemeinsamer Server: Spieler leeren und zurück in die Turnier-Lobby. */
+    public void release(Player p) {
+        de.crafterteam.marioparty.util.Sidebar.remove(p);
+        Hud.reset(p, org.bukkit.Bukkit.getDefaultGameMode());
+        de.crafterteam.marioparty.util.TurnierHook.toLobby(p);
     }
 
     public void handleQuit(Player p) {
@@ -105,6 +121,7 @@ public final class GameManager {
             return;
         }
         if (current != null) current.leave(p);
+        if (de.crafterteam.marioparty.util.TurnierHook.shared() && !plugin.pack().loaded(p)) plugin.pack().send(p);
         if (target.joinable()) target.join(p);
         else target.spectate(p);
     }

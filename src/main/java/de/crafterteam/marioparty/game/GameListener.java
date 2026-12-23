@@ -76,7 +76,7 @@ public final class GameListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent e) {
-        e.joinMessage(null);
+        if (!de.crafterteam.marioparty.util.TurnierHook.shared()) e.joinMessage(null);
         Player p = e.getPlayer();
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!p.isOnline() || plugin.world().world() == null) return;
@@ -88,7 +88,7 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
-        e.quitMessage(null);
+        if (!de.crafterteam.marioparty.util.TurnierHook.shared()) e.quitMessage(null);
         games().handleQuit(e.getPlayer());
         plugin.music().forget(e.getPlayer().getUniqueId());
         plugin.profiles().unload(e.getPlayer().getUniqueId());
@@ -138,7 +138,11 @@ public final class GameListener implements Listener {
             case "profile" -> plugin.progression().openProfile(p);
             case "cosmetics" -> plugin.cosmetics().openShop(p);
             case "leave" -> {
-                if (!plugin.network().toLobby(p)) p.teleport(g.waitingSpawn());
+                if (de.crafterteam.marioparty.util.TurnierHook.shared()) {
+                    // gemeinsamer Server: Spiel verlassen und zurück in die Turnier-Lobby
+                    g.leave(p);
+                    games().release(p);
+                } else if (!plugin.network().toLobby(p)) p.teleport(g.waitingSpawn());
             }
             case "dice" -> {
                 Turn t = g.turn();
