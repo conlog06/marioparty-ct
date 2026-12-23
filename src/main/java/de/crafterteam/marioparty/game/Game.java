@@ -1222,11 +1222,11 @@ public final class Game {
         // Turnier-System: Endplatzierung, Sterne als Ziel
         if (de.crafterteam.marioparty.util.TurnierHook.active()) {
             de.crafterteam.marioparty.util.TurnierHook.Result report = de.crafterteam.marioparty.util.TurnierHook.result("minecraftparty");
-            int place = 0;
+            int position = 0;
             for (GamePlayer g : rank) {
-                place++;
+                position++;
                 if (g.bot && !g.away) continue;
-                report.add(g.id, g.name, place, 0, g.stars);
+                report.add(g.id, g.name, position, 0, g.stars);
             }
             report.send();
         }
