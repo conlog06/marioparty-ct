@@ -1219,6 +1219,17 @@ public final class Game {
         podium = new Podium(plugin, this);
         podium.show(rank);
         rewards(rank);
+        // Turnier-System: Endplatzierung, Sterne als Ziel
+        if (de.crafterteam.marioparty.util.TurnierHook.active()) {
+            de.crafterteam.marioparty.util.TurnierHook.Result report = de.crafterteam.marioparty.util.TurnierHook.result("minecraftparty");
+            int place = 0;
+            for (GamePlayer g : rank) {
+                place++;
+                if (g.bot && !g.away) continue;
+                report.add(g.id, g.name, place, 0, g.stars);
+            }
+            report.send();
+        }
     }
 
     private void rewards(List<GamePlayer> rank) {
