@@ -852,7 +852,7 @@ public final class Game {
         }
         plugin.boards().lock(map, id);
         for (Player p : online()) p.hideBossBar(lobbyBar);
-        rounds = Race.enabledFor(plugin, map) ? plugin.getConfig().getInt("race.max-rounds", 20) : leadingRounds();
+        rounds = Race.enabledFor(plugin, map) ? Math.max(30, plugin.getConfig().getInt("race.max-rounds", 60)) : leadingRounds();
         round = 0;
         addBots();
         board = new Board(plugin, map, random.nextLong(), plugin.world().boardOrigin(id));
@@ -934,9 +934,12 @@ public final class Game {
                 sb.append(i == 0 ? "" : "<dim>, ").append(players.get(order.get(i)).tagName());
             broadcast(sb.toString());
         }
-        broadcast("<mut>Spielt <txt>" + rounds + " Runden<mut>. Wer am Ende die meisten <star>★ Sterne<mut> hat, gewinnt!");
+        if (race != null)
+            broadcast("<mut>Das Ziel ist <txt>" + race.length() + " Felder<mut> entfernt. Wer zuerst dort ist, gewinnt!");
+        else broadcast("<mut>Spielt <txt>" + rounds + " Runden<mut>. Wer am Ende die meisten <star>★ Sterne<mut> hat, gewinnt!");
         for (Player p : audience()) {
-            Msg.title(p, Msg.LOGO, board.color() + board.display() + " <dim>· <txt>" + rounds + " Runden", 60);
+            Msg.title(p, Msg.LOGO, board.color() + board.display() + " <dim>· <txt>"
+                    + (race != null ? race.length() + " Felder bis zum Ziel" : rounds + " Runden"), 60);
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.2f);
         }
         Bukkit.getScheduler().runTaskLater(plugin, this::startRound, 80L);
@@ -974,11 +977,16 @@ public final class Game {
         }
         turnIndex = 0;
         mods = new RoundMods();
-        boolean finale = round == rounds - plugin.getConfig().getInt("final-rounds", 5) + 1 && rounds > 5;
+        boolean finale = race == null && round == rounds - plugin.getConfig().getInt("final-rounds", 5) + 1 && rounds > 5;
         for (Player p : audience()) {
             if (finale) {
                 Msg.title(p, "<bad><b>ENDSPURT!", "<mut>Blaue & rote Felder zählen jetzt doppelt", 60);
                 p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.4f, 1.6f);
+            } else if (race != null) {
+                GamePlayer lead = ranking().isEmpty() ? null : ranking().get(0);
+                Msg.title(p, "<acc><b>Alle würfeln!", lead == null ? "" : "<mut>Vorne: " + lead.tagName() + " <dim>· <txt>noch "
+                        + race.remaining(lead) + " Felder", 40);
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.2f);
             } else {
                 Msg.title(p, "<acc><b>Runde " + round, "<mut>von " + rounds, 40);
                 p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.2f);

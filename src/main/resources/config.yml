@@ -37,13 +37,17 @@ web:
   title: "CrafterTeam – Minecraft Party"
   recent-games: 30
 
+# Spielmodus: race = Wettrennen ins Ziel auf allen Brettern (Felder statt Runden, wie MC Party auf Cytooxien)
+#             stars = klassisch mit Sternen & Runden (Wettrennen nur auf Brettern mit "race: true")
+mode: race
+
 # ── Wettrennen (wie MC Party auf Cytooxien) ─────────────────────
 # Aktiv auf Brettern mit "race: true" in der Brett-Datei (z. B. Voxel Party) – oder überall mit all-boards: true.
 race:
-  all-boards: false
+  all-boards: true
   dice-max: 6
   # Sicherheitsnetz: nach so vielen Runden gewinnt, wer am nächsten am Ziel ist
-  max-rounds: 20
+  max-rounds: 60
   # true = Spiel endet, sobald der Erste im Ziel ist; false = weiterspielen bis alle da sind
   end-on-first-finish: true
 # Minispielabstimmung im Wartebereich

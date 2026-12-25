@@ -171,15 +171,16 @@ public final class Hud {
             GamePlayer gp = game.player(p);
             if (gp != null && gp.color != null) l.add("<mut>Figur " + gp.color.tag() + gp.color.display);
         } else {
-            l.add("<mut>Runde <txt>" + Math.max(1, Math.min(game.round(), game.rounds())) + "<dim>/<txt>" + game.rounds()
+            if (game.race()) {
+                GamePlayer me = game.player(p);
+                l.add("<mut>Ziel nach <txt>" + game.raceInfo().length() + " Feldern");
+                if (me != null) l.add("<mut>Du: " + (me.finishPlace > 0 ? "<acc>🏁 im Ziel" : "<txt>noch " + game.remaining(me) + " Felder"));
+            } else l.add("<mut>Runde <txt>" + Math.max(1, Math.min(game.round(), game.rounds())) + "<dim>/<txt>" + game.rounds()
                     + (game.finalRounds() ? " <bad><b>ENDSPURT" : ""));
             if (game.board() != null) l.add("<mut>Brett " + game.board().color() + game.board().display());
             l.add(" ");
             int place = 0;
-            if (game.race()) {
-                l.add("<mut>Ziel nach <txt>" + game.raceInfo().length() + " Feldern");
-                l.add(" ");
-            }
+            if (game.race()) l.add("<mut>Felder bis zum Ziel:");
             for (GamePlayer gp : game.ranking()) {
                 place++;
                 boolean turn = game.currentTurnPlayer() == gp;

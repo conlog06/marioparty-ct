@@ -45,6 +45,8 @@ final class Race {
 
     /** Ist das Brett ein Wettrennen-Brett? */
     static boolean enabledFor(MarioParty plugin, de.crafterteam.marioparty.board.BoardDef def) {
+        // Standard: überall Wettrennen ins Ziel (Felder statt Runden). "mode: stars" = klassisch mit Sternen & Runden.
+        if (!"stars".equalsIgnoreCase(plugin.getConfig().getString("mode", "race"))) return true;
         if (plugin.getConfig().getBoolean("race.all-boards", false)) return true;
         CustomBoard cb = def.custom() ? plugin.boards().custom(def.id()) : null;
         return cb != null && cb.race;
@@ -68,7 +70,10 @@ final class Race {
         CustomBoard cb = b.def().custom() ? plugin.boards().custom(b.def().id()) : null;
         int start = b.start();
         if (cb != null && cb.goal >= 0 && cb.goal < b.size() && cb.goal != start) goal = cb.goal;
-        else {
+        else if (!b.free() && b.prev(start) >= 0 && b.prev(start) != start) {
+            // Rundbrett: einmal ganz herum, das Feld vor dem Start ist das Ziel
+            goal = b.prev(start);
+        } else {
             int best = start, bd = -1;
             for (int i = 0; i < b.size(); i++) {
                 int d = b.distance(start, i);
