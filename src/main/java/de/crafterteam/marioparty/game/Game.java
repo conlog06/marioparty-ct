@@ -1095,13 +1095,13 @@ public final class Game {
         }
         if (partners() && team && !oneVsThree) {
             Map<UUID, Integer> teams = new HashMap<>();
-            int t = 0;
+            int teamNo = 0;
             for (Player p : list) {
                 GamePlayer gp = player(p);
                 if (gp == null || teams.containsKey(gp.id)) continue;
-                teams.put(gp.id, t);
-                if (gp.partner != null) teams.put(gp.partner, t);
-                t = 1 - t;
+                teams.put(gp.id, teamNo);
+                if (gp.partner != null) teams.put(gp.partner, teamNo);
+                teamNo = 1 - teamNo;
             }
             minigame.fixedTeams(teams);
         }
