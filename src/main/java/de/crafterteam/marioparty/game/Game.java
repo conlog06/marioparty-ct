@@ -1372,10 +1372,13 @@ public final class Game {
         if (de.crafterteam.marioparty.util.TurnierHook.active()) {
             de.crafterteam.marioparty.util.TurnierHook.Result report = de.crafterteam.marioparty.util.TurnierHook.result("minecraftparty");
             int position = 0;
+            GamePlayer prev = null;
             for (GamePlayer g : rank) {
-                position++;
+                // Partner teilen sich den Platz ihres Teams
+                if (!(prev != null && g.partner != null && g.partner.equals(prev.id))) position++;
+                prev = g;
                 if (g.bot && !g.away) continue;
-                report.add(g.id, g.name, position, 0, g.stars);
+                report.add(g.id, g.name, position, g.minigameWins, race != null ? (g.finishPlace > 0 ? 1 : 0) : g.stars);
             }
             report.send();
         }
