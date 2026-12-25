@@ -94,7 +94,11 @@ public final class MemoryBuild extends Minigame {
 
     private void clearPlot(int[] c) {
         for (int x = 0; x < MAX; x++)
-            for (int z = 0; z < MAX; z++) run.world().getBlockAt(c[0] + x, run.floorY() + 1, c[1] + z).setType(Material.AIR, false);
+            for (int z = 0; z < MAX; z++) {
+                run.world().getBlockAt(c[0] + x, run.floorY() + 1, c[1] + z).setType(Material.AIR, false);
+                // aktive Felder dieser Runde hell, Rest grau
+                run.world().getBlockAt(c[0] + x, run.floorY(), c[1] + z).setType(x < n && z < n ? Material.WHITE_CONCRETE : Material.GRAY_CONCRETE, false);
+            }
     }
 
     private void nextRound(int t) {

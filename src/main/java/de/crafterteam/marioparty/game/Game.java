@@ -664,7 +664,13 @@ public final class Game {
     public String leadingFields() {
         BoardDef b = leadingBoard();
         var cb = b.custom() ? plugin.boards().custom(b.id()) : null;
-        return cb != null ? String.valueOf(cb.nodes.size()) : "~40";
+        if (cb != null) return String.valueOf(cb.nodes.size());
+        if (b instanceof de.crafterteam.marioparty.board.BoardMap m) {
+            int n = 0;
+            for (String row : m.grid) for (char ch : row.toCharArray()) if (ch == '#' || ch == 'S' || ch == 'o') n++;
+            return String.valueOf(n);
+        }
+        return "?";
     }
 
     // ── Minispielabstimmung ──────────────────────────────────────
@@ -728,6 +734,16 @@ public final class Game {
         if (hints.isEmpty()) return;
         Location base = waitingSpawn();
         if (base == null || base.getWorld() == null) return;
+        // Teilen sich mehrere Spiele denselben Wartebereich, zeigt nur das erste den Hinweis (sonst überlappen die Texte)
+        for (Game other : plugin.games().all()) {
+            if (other == this) break;
+            Location ob = other.waitingSpawn();
+            if (ob != null && ob.getWorld() == base.getWorld() && ob.distanceSquared(base) < 25) {
+                if (hint != null) hint.remove();
+                hint = null;
+                return;
+            }
+        }
         boolean fresh = hint == null || !hint.isValid();
         if (fresh) {
             Location at = base.clone().add(base.getDirection().setY(0).normalize().multiply(plugin.getConfig().getDouble("lobby-hints.distance", 6)))
@@ -735,7 +751,7 @@ public final class Game {
             // alte Hinweis-Texte (z. B. nach /mp reload) entfernen
             String tag = "mp_hint_" + id;
             for (var en : at.getWorld().getNearbyEntities(at, 4, 4, 4))
-                if (en.getScoreboardTags().contains(tag)) en.remove();
+                if (en.getScoreboardTags().stream().anyMatch(s -> s.startsWith("mp_hint_"))) en.remove();
             hint = at.getWorld().spawn(at, org.bukkit.entity.TextDisplay.class, t -> {
                 t.addScoreboardTag(tag);
                 t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);

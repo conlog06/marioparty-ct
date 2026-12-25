@@ -139,6 +139,17 @@ public final class SpeedBuild extends Minigame {
         clearAll();
         World w = run.world();
         int y0 = run.floorY() + 1;
+        // nur die n×n Felder dieser Runde hell, der Rest grau – so sieht man, wo gebaut wird
+        for (int[] c : plots.values())
+            for (int x = 0; x < MAX; x++)
+                for (int z = 0; z < MAX; z++)
+                    w.getBlockAt(c[0] + x, run.floorY(), c[1] + z).setType(x < n && z < n ? Material.QUARTZ_BLOCK : Material.GRAY_CONCRETE, false);
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++) {
+                int px = run.cx() + x, pz = run.cz() + z;
+                boolean in = px >= ox() && px < ox() + n && pz >= oz() && pz < oz() + n;
+                w.getBlockAt(px, run.floorY(), pz).setType(in ? Material.WHITE_CONCRETE : Material.BLACK_CONCRETE, false);
+            }
         for (int y = 0; y < h; y++)
             for (int x = 0; x < n; x++)
                 for (int z = 0; z < n; z++)
