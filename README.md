@@ -31,6 +31,15 @@ Eigene Menü-Texturen, Icons, 3D-Hüte und Sounds über das mitgelieferte Resour
 | Geisterschloss | 30 + 4 | Tote Bäume, Grabsteine, Seelenlaternen |
 | CrafterTeam-Stadt | 28 + 4 | Häuser, Laternen, Drachenstatuen |
 
+## Neu in 2.7
+- **4 neue Minigames:** Paintball (Fläche einfärben, auch 2v2), Lasertag, Einer im Köcher (ein Pfeil = ein Kill), Blitzmerker (merken & nachbauen).
+- **Bewertungen:** Nach jedem Minigame 👍/👎 im Chat – beliebte kommen öfter dran (`ratings.yml`).
+- **Partner-Modus:** In der Minispielabstimmung dafür stimmen (Mehrheit) → Zweierteams; Sterne/Münzen zählen zusammen,
+  im Wettrennen reicht ein Partner im Ziel, Team-Minigames mit festen Partnern.
+- **Brett-Vorschau:** Karte in Slot 8 des Wartebereichs zeigt das führende Brett.
+- **Emotes** auf dem Brett (Papier in der Hotbar), **Anti-AFK** (3 verpasste Würfe → Bot, bis man sich bewegt).
+- **Discord-Webhook** (`discord.webhook`) und **Statistik-Webseite** auf `http://<server>:8167/` (`web.*`).
+
 ## Wettrennen (wie MC Party auf Cytooxien)
 Auf Brettern mit `race: true` (alle Voxel-Party-Bretter) gewinnt, wer zuerst im **Ziel** ist – keine Sterne, keine Münzen.
 - Normaler Würfel 1–6. Die besten 3 jedes Minigames bekommen einen Zusatzwürfel für den nächsten Wurf:
