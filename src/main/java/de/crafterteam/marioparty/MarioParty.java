@@ -62,6 +62,8 @@ public final class MarioParty extends JavaPlugin {
     public void onEnable() {
         instance = this;
         saveDefaultConfig();
+        // gemeinsamer Server: MySQL-Zugangsdaten aus der Turnier-Config übernehmen (stehen dann nur an einer Stelle)
+        if (de.crafterteam.marioparty.util.TurnierHook.mysql(getConfig(), "mysql")) getConfig().set("mysql.enabled", true);
         Items.init(this);
 
         pack = new ResourcePack(this);
