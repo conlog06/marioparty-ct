@@ -4,6 +4,10 @@ import de.crafterteam.marioparty.MarioParty;
 import de.crafterteam.marioparty.minigame.games.Archery;
 import de.crafterteam.marioparty.minigame.games.BedWarsMini;
 import de.crafterteam.marioparty.minigame.games.BossFight;
+import de.crafterteam.marioparty.minigame.games.Lasertag;
+import de.crafterteam.marioparty.minigame.games.MemoryBuild;
+import de.crafterteam.marioparty.minigame.games.OneInTheQuiver;
+import de.crafterteam.marioparty.minigame.games.Paintball;
 import de.crafterteam.marioparty.minigame.games.ColorRush;
 import de.crafterteam.marioparty.minigame.games.CookieClicker;
 import de.crafterteam.marioparty.minigame.games.ElytraRace;
@@ -80,6 +84,19 @@ public enum MinigameType {
     SPEEDBUILD("speedbuild", "Schnell-Bau", "Bau es nach!", Material.BRICKS, 1, true, false, SpeedBuild::new,
             "Mini-WorldEvolution: 4 Runden, immer größer – zum Schluss mit zwei Ebenen. Wer nicht fertig wird, punktet mit Genauigkeit.",
             "Blöcke aus der Hotbar setzen · Linksklick: abbauen"),
+
+    PAINTBALL("paintball", "Paintball", "Färb die Arena ein!", Material.LIME_DYE, 2, true, true, Paintball::new,
+            "Farbkugeln färben Boden und Wände in deiner Farbe. Treffer auf Gegner geben Bonus. Am Ende zählt die eingefärbte Fläche.",
+            "Rechtsklick: schießen"),
+    LASERTAG("lasertag", "Lasertag", "Triff sie alle!", Material.IRON_HORSE_ARMOR, 2, true, false, Lasertag::new,
+            "Treffe so viele Spieler wie möglich mit deinem Laserblaster. Ab 3 Treffern in Folge zählt jeder doppelt.",
+            "Rechtsklick: Laser"),
+    QUIVER("quiver", "Einer im Köcher", "Ein Pfeil, ein Treffer!", Material.BOW, 2, true, false, OneInTheQuiver::new,
+            "Ein Pfeiltreffer ist tödlich, jeder Kill gibt einen neuen Pfeil. Nahkampf mit dem Schwert. Die meisten Kills gewinnen.",
+            "Bogen & Schwert · Respawn nach 2 Sekunden"),
+    MEMORY("memory", "Blitzmerker", "Merk es dir!", Material.ENDER_EYE, 1, true, false, MemoryBuild::new,
+            "Merk dir das Bauwerk und bau es nach, sobald es verschwindet. Mit dem roten Knopf stoppst du die Zeit.",
+            "Blöcke setzen · Roter Farbstoff: fertig"),
 
     // ── Finale ───────────────────────────────────────────────────
     BOSS("boss", "Boss-Finale", "Alle gegen den Riesen-Ravager!", Material.RAVAGER_SPAWN_EGG, 1, false, false, BossFight::new,
@@ -160,6 +177,6 @@ public enum MinigameType {
         List<MinigameType> fresh = new ArrayList<>(options);
         fresh.removeAll(recent);
         List<MinigameType> from = fresh.isEmpty() ? options : fresh;
-        return from.get(random.nextInt(from.size()));
+        return plugin.ratings() != null ? plugin.ratings().pick(from, random) : from.get(random.nextInt(from.size()));
     }
 }

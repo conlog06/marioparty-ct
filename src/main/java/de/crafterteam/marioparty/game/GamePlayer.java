@@ -37,6 +37,12 @@ public final class GamePlayer {
     /** Wettrennen: Zusatzwürfel für den nächsten Wurf, Zielplatz (0 = noch unterwegs) */
     public final List<BonusDie> bonusDice = new ArrayList<>();
     public int finishPlace, minigamePodiums;
+    /** Partner-Modus: Teampartner (oder null) */
+    public UUID partner;
+    /** Anti-AFK: verpasste Würfe in Folge, AFK = ein Bot spielt, bis man sich bewegt */
+    public int afkTurns;
+    public boolean afk;
+    public int emoteCooldown;
     /** Glücksfeld-Boni */
     public int nextDice;
     public boolean starDiscount;

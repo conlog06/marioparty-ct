@@ -136,6 +136,20 @@ public final class Menus {
             });
         }
         g.set(46, Items.model(Items.make(Material.ARROW, null, "<txt>« Zurück"), "next"), pg > 0 ? pl -> minigameVote(pl, pg - 1) : null);
+        if (plugin.getConfig().getBoolean("partner-mode.enabled", true)) {
+            boolean mine = game.partnerVoted(p);
+            ItemStack pm = Items.make(Material.LEAD, null, "<#E879F9><b>Partner-Modus " + (mine ? "<ok>✔" : ""),
+                    "<mut>Spielt in Zweierteams: Sterne/Münzen zählen", "<mut>zusammen, im Wettrennen reicht ein Partner im Ziel.",
+                    "<mut>Stimmen: <txt>" + game.partnerVotes() + "<dim>/" + game.humans() + " <dim>(Mehrheit nötig)", "",
+                    mine ? "<acc>Klick <dim>» <txt>Stimme zurücknehmen" : "<acc>Klick <dim>» <txt>dafür stimmen");
+            if (mine) Items.glow(pm, true);
+            g.set(47, pm, pl -> {
+                if (!game.state().lobby()) return;
+                game.togglePartnerVote(pl);
+                click(pl);
+                minigameVote(pl, pg);
+            });
+        }
         g.set(49, Items.make(Material.PAPER, null, "<txt>Seite " + (pg + 1) + "/" + pages,
                 "<mut>Du kannst bis zu <txt>" + max + "<mut> Minigames wählen."), null);
         g.set(52, Items.model(Items.make(Material.ARROW, null, "<txt>Weiter »"), "next"), pg < pages - 1 ? pl -> minigameVote(pl, pg + 1) : null);
@@ -155,6 +169,20 @@ public final class Menus {
         }
         if (!line.isEmpty()) out.add(line.toString());
         return out;
+    }
+
+    /** Emotes über dem Kopf */
+    public void emotes(Player p) {
+        Gui g = new Gui(p, Gui.Texture.MINIGAME, "<#E879F9>Emotes");
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 22};
+        for (int i = 0; i < Game.EMOTES.length && i < slots.length; i++) {
+            int idx = i;
+            g.set(slots[i], Items.make(Material.PAPER, null, Game.EMOTES[i], "<dim>» Klicken"), pl -> {
+                pl.closeInventory();
+                game.emote(pl, idx);
+            });
+        }
+        g.fill().open(p);
     }
 
     /** Spielerklärung als Buch */

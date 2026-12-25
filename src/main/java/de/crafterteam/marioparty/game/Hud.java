@@ -78,6 +78,8 @@ public final class Hud {
         if (!game.leadingIsRace())
             inv.setItem(6, Items.model(Items.make(Material.CLOCK, "vote_rounds", "<info><b>Rundenzahl",
                     "<mut>Wie viele Runden?", "", "<dim>» Rechtsklick"), "vote_rounds"));
+        inv.setItem(7, plugin.mapPreview().item(game.leadingBoard(), "<mut>" + game.leadingFields() + " Felder · "
+                + (game.leadingIsRace() ? "Wettrennen" : "Sterne")));
         if (plugin.network().lobbyConfigured())
             inv.setItem(8, Items.model(Items.make(Material.BARRIER, "leave", "<bad><b>Verlassen", "<mut>Zurück zur Lobby", "", "<dim>» Rechtsklick"), "no"));
         plugin.pack().apply(p);
@@ -100,6 +102,7 @@ public final class Hud {
             inv.setItem(3, it);
         }
         inv.setItem(4, Items.model(Items.make(Material.BOOK, "info", "<ok><b>So geht's", "<dim>» Rechtsklick"), "info"));
+        inv.setItem(5, Items.make(Material.PAPER, "emote", "<#E879F9><b>Emotes", "<mut>GG, 😂, ❤ …", "", "<dim>» Rechtsklick"));
         if (plugin.network().lobbyConfigured())
             inv.setItem(8, Items.model(Items.make(Material.RED_BED, "leave", "<bad><b>Spiel verlassen", "<dim>» Rechtsklick"), "leave"));
         dress(p, gp);

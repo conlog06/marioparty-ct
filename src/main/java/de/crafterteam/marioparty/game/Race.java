@@ -158,6 +158,11 @@ final class Race {
     void reachGoal(GamePlayer gp) {
         if (gp.finishPlace > 0) return;
         gp.finishPlace = ++finished;
+        GamePlayer mate = game.partnerOf(gp);
+        if (mate != null && mate.finishPlace == 0) {
+            mate.finishPlace = gp.finishPlace;
+            game.broadcast("<#E879F9>Teamwork! " + mate.tagName() + " <mut>kommt mit ins Ziel.");
+        }
         Location at = gp.location();
         if (at != null) {
             for (int i = 0; i < 3; i++) {

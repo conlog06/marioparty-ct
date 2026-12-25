@@ -160,7 +160,9 @@ public final class Turn {
         Msg.bar(p, "<acc>Würfeln! <mut>Springen oder Rechtsklick · automatisch in <txt>" + timeout + "s");
         if (timeout <= 0) {
             p.closeInventory();
+            gp.afkTurns++;
             roll();
+            if (gp.afkTurns >= plugin.getConfig().getInt("anti-afk.turns", 3)) game.markAfk(gp);
         }
     }
 
@@ -314,6 +316,7 @@ public final class Turn {
 
     public void roll() {
         if (phase != Phase.ROLL || !gp.present()) return;
+        if (timeout > 0 && !gp.bot) gp.afkTurns = 0;
         phase = Phase.ROLLING;
         Player p = p();
         if (p != null) Hud.setDiceGlow(p, false);

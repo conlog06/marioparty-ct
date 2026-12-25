@@ -13,6 +13,30 @@ countdown: 45
 countdown-full: 10
 
 # Brettspiel
+# ── Neu in 2.7 ───────────────────────────────────────────────
+# Minigames nach dem Spielen bewerten (👍/👎) – beliebte kommen öfter dran
+minigame-ratings: true
+# Partner-Modus: Zweierteams, wenn die Mehrheit in der Minispielabstimmung dafür stimmt (oder immer mit always: true)
+partner-mode:
+  enabled: true
+  always: false
+  team-chance: 0.6
+# Wer so oft hintereinander nicht würfelt, wird AFK (ein Bot spielt, bis man sich bewegt)
+anti-afk:
+  enabled: true
+  turns: 3
+# Endstand in einen Discord-Kanal posten (Webhook-URL aus den Kanaleinstellungen; leer = aus)
+discord:
+  webhook: ""
+  name: "Minecraft Party"
+# Statistik-Webseite: http://<server-ip>:<port>/
+web:
+  enabled: true
+  port: 8167
+  bind: "0.0.0.0"
+  title: "CrafterTeam – Minecraft Party"
+  recent-games: 30
+
 # ── Wettrennen (wie MC Party auf Cytooxien) ─────────────────────
 # Aktiv auf Brettern mit "race: true" in der Brett-Datei (z. B. Voxel Party) – oder überall mit all-boards: true.
 race:

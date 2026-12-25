@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft Party – Statistik</title>
+<style>
+  :root { --bg:#14151c; --card:#1e2029; --line:#2c2f3b; --txt:#e8e9ef; --mut:#9a9db0; --acc:#e879f9; --gold:#fde047; --ok:#4ade80; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:28px 20px 12px; max-width:1100px; margin:auto; }
+  h1 { margin:0; font-size:28px; } h1 span { color:var(--acc); }
+  .sub { color:var(--mut); margin-top:4px; }
+  main { max-width:1100px; margin:auto; padding:8px 20px 40px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .tabs button { background:#2a2d39; color:var(--mut); border:0; border-radius:999px; padding:5px 12px; cursor:pointer; font:inherit; font-size:13px; }
+  .tabs button.on { background:var(--acc); color:#1a0b1f; font-weight:600; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:6px 4px; border-top:1px solid var(--line); }
+  td.n { color:var(--mut); width:28px; } td.v { text-align:right; font-variant-numeric:tabular-nums; }
+  tr:first-child td { border-top:0; }
+  .p1 td:nth-child(2) { color:var(--gold); font-weight:600; }
+  .game { border-top:1px solid var(--line); padding:10px 0; } .game:first-of-type { border-top:0; padding-top:0; }
+  .game .meta { color:var(--mut); font-size:13px; }
+  .bot { color:var(--mut); font-size:12px; }
+  .bar { height:8px; background:#2a2d39; border-radius:4px; overflow:hidden; display:flex; }
+  .bar i { background:var(--ok); } .bar b { background:var(--bad); }
+  .wide { grid-column:1/-1; }
+  .empty { color:var(--mut); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎲 Minecraft <span>Party</span></h1>
+  <div class="sub" id="sub">Lade …</div>
+</header>
+<main>
+  <section class="card">
+    <h2>Bestenliste</h2>
+    <div class="tabs" id="tabs"></div>
+    <table id="top"></table>
+  </section>
+  <section class="card">
+    <h2>Letzte Spiele</h2>
+    <div id="games"></div>
+  </section>
+  <section class="card wide">
+    <h2>Minigame-Bewertungen</h2>
+    <table id="ratings"></table>
+  </section>
+</main>
+<script>
+const LABELS = { season:"Saison", wins:"Siege", stars:"Sterne", xp:"XP", "minigame-wins":"Minigame-Siege", games:"Spiele" };
+let data = null, tab = "season";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function renderTop() {
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = Object.keys(LABELS).map(k => `<button class="${k===tab?"on":""}" data-k="${k}">${LABELS[k]}</button>`).join("");
+  tabs.querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.k; renderTop(); });
+  const rows = (data.top[tab] || []);
+  document.getElementById("top").innerHTML = rows.length ? rows.map((r, i) =>
+    `<tr class="${i===0?"p1":""}"><td class="n">${i+1}.</td><td>${esc(r.name)}</td><td class="v">${r.value}</td></tr>`).join("")
+    : `<tr><td class="empty">Noch keine Einträge.</td></tr>`;
+}
+function render() {
+  document.getElementById("sub").textContent = `${data.server} · Saison ${data.season} · ${data.online} online`;
+  renderTop();
+  document.getElementById("games").innerHTML = data.games.length ? data.games.slice(0, 10).map(g => `
+    <div class="game"><div><b>${esc(g.board)}</b> <span class="meta">· ${esc(g.mode)}${g.partners?" · Partner":""} · ${g.rounds} Runden · ${new Date(g.time).toLocaleString("de-DE")}</span></div>
+    ${g.rank.slice(0,4).map(r => `<div>${r.place==="1"?"🥇":r.place==="2"?"🥈":r.place==="3"?"🥉":r.place+"."} ${esc(r.name)} ${r.bot?'<span class="bot">Bot</span>':""} <span class="meta">– ${esc(r.detail)}</span></div>`).join("")}</div>`).join("")
+    : `<div class="empty">Seit dem Serverstart wurde noch nicht gespielt.</div>`;
+  const rs = data.ratings.slice().sort((a, b) => (b.up - b.down) - (a.up - a.down));
+  document.getElementById("ratings").innerHTML = rs.map(r => {
+    const t = r.up + r.down, up = t ? r.up / t * 100 : 50;
+    return `<tr><td>${esc(r.name)}</td><td style="width:45%"><div class="bar"><i style="width:${up}%"></i><b style="width:${100-up}%"></b></div></td><td class="v">👍 ${r.up} · 👎 ${r.down}</td></tr>`;
+  }).join("");
+}
+async function load() {
+  try { data = await (await fetch("api/stats", { cache: "no-store" })).json(); render(); }
+  catch (e) { document.getElementById("sub").textContent = "Server nicht erreichbar."; }
+}
+load(); setInterval(load, 60000);
+</script>
+</body>
+</html>

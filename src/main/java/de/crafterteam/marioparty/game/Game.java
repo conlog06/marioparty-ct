@@ -246,6 +246,18 @@ public final class Game {
     /** Platzierung: Sterne, dann Münzen */
     public List<GamePlayer> ranking() {
         List<GamePlayer> l = new ArrayList<>(players.values());
+        if (partners()) {
+            // Teams nach Gesamtwert, Partner direkt hintereinander
+            Comparator<GamePlayer> single = race != null
+                    ? Comparator.comparingInt((GamePlayer g) -> g.finishPlace == 0 ? Integer.MAX_VALUE : g.finishPlace).thenComparingInt(g -> race.remaining(g))
+                    : Comparator.comparingInt((GamePlayer g) -> -g.stars).thenComparingInt(g -> -g.coins);
+            Comparator<GamePlayer> team = race != null
+                    ? Comparator.comparingInt((GamePlayer g) -> Math.min(teamFinish(g), teamFinish(partnerOf(g)))).thenComparingInt(g -> Math.min(race.remaining(g), partnerOf(g) == null ? 999 : race.remaining(partnerOf(g))))
+                    : Comparator.comparingInt((GamePlayer g) -> -(g.stars + (partnerOf(g) == null ? 0 : partnerOf(g).stars)))
+                    .thenComparingInt(g -> -(g.coins + (partnerOf(g) == null ? 0 : partnerOf(g).coins)));
+            l.sort(team.thenComparing(g -> (g.partner == null ? g.id : (g.id.compareTo(g.partner) < 0 ? g.id : g.partner)).toString()).thenComparing(single));
+            return l;
+        }
         if (race != null) {
             l.sort(Comparator.comparingInt((GamePlayer g) -> g.finishPlace == 0 ? Integer.MAX_VALUE : g.finishPlace)
                     .thenComparingInt(g -> race.remaining(g)).thenComparingInt(g -> -g.minigameWins));
@@ -527,6 +539,123 @@ public final class Game {
         return best;
     }
 
+    // ── Partner-Modus ────────────────────────────────────────────
+
+    private boolean partnerMode;
+    private final Set<UUID> partnerVotes = new HashSet<>();
+
+    public boolean partners() {
+        return partnerMode;
+    }
+
+    public GamePlayer partnerOf(GamePlayer g) {
+        return g == null || g.partner == null ? null : players.get(g.partner);
+    }
+
+    private int teamFinish(GamePlayer g) {
+        return g == null || g.finishPlace == 0 ? Integer.MAX_VALUE : g.finishPlace;
+    }
+
+    public int partnerVotes() {
+        return partnerVotes.size();
+    }
+
+    public boolean partnerVoted(Player p) {
+        return partnerVotes.contains(p.getUniqueId());
+    }
+
+    public void togglePartnerVote(Player p) {
+        if (!partnerVotes.remove(p.getUniqueId())) partnerVotes.add(p.getUniqueId());
+    }
+
+    /** Beim Start: bei Mehrheit (oder immer per Config) Zweierteams bilden */
+    private void setupPartners() {
+        var c = plugin.getConfig();
+        partnerMode = false;
+        for (GamePlayer gp : players.values()) gp.partner = null;
+        boolean wanted = c.getBoolean("partner-mode.always", false)
+                || c.getBoolean("partner-mode.enabled", true) && humans() > 0 && partnerVotes.size() * 2 > humans();
+        partnerVotes.clear();
+        if (!wanted || players.size() < 4 || players.size() % 2 != 0) return;
+        List<GamePlayer> list = new ArrayList<>(players.values());
+        Collections.shuffle(list, random);
+        // echte Spieler zuerst mit echten Spielern
+        list.sort(Comparator.comparing((GamePlayer g) -> g.bot));
+        StringBuilder sb = new StringBuilder("<#E879F9><b>Partner-Modus!</b> <mut>Teams:");
+        for (int i = 0; i + 1 < list.size(); i += 2) {
+            GamePlayer a = list.get(i), b = list.get(i + 1);
+            a.partner = b.id;
+            b.partner = a.id;
+            sb.append("\n <dim>• ").append(a.tagName()).append(" <dim>& ").append(b.tagName());
+        }
+        partnerMode = true;
+        broadcast(sb.toString());
+    }
+
+    // ── Anti-AFK ─────────────────────────────────────────────────
+
+    /** Nach zu vielen verpassten Würfen: Bot übernimmt, bis der Spieler sich bewegt */
+    void markAfk(GamePlayer gp) {
+        Player p = gp.player();
+        if (p == null || gp.afk || !plugin.getConfig().getBoolean("anti-afk.enabled", true)) return;
+        gp.afk = true;
+        gp.bot = true;
+        p.setGameMode(GameMode.SPECTATOR);
+        spawnBotBody(gp);
+        Msg.title(p, "<bad><b>AFK", "<mut>Ein Bot spielt für dich – beweg dich, um zurückzukommen", 80);
+        broadcast(gp.tagName() + " <mut>ist AFK – <txt>ein Bot übernimmt<mut>.");
+        hud.sidebarAll();
+    }
+
+    /** AFK-Spieler bewegt sich → übernimmt wieder */
+    public boolean wakeAfk(Player p) {
+        GamePlayer gp = players.get(p.getUniqueId());
+        if (gp == null || !gp.afk) return false;
+        if (turn != null && turn.player() == gp) return false; // erst nach dem Bot-Zug
+        gp.afk = false;
+        gp.bot = false;
+        gp.afkTurns = 0;
+        if (gp.body != null) gp.body.remove();
+        gp.body = null;
+        Hud.reset(p, GameMode.ADVENTURE);
+        hud.dress(p, gp);
+        if (board != null && state != GameState.ENDING) {
+            p.teleport(standLocation(gp));
+            if (state == GameState.BOARD) hud.boardHotbar(p, gp);
+        }
+        Msg.title(p, "<ok><b>Willkommen zurück!", "", 30);
+        broadcast(gp.tagName() + " <mut>ist wieder da.");
+        hud.sidebarAll();
+        return true;
+    }
+
+    // ── Emotes ───────────────────────────────────────────────────
+
+    public static final String[] EMOTES = {"<acc>GG!", "<#FDE047>😂", "<bad>😡", "<#60A5FA>😢", "<ok>👍", "<#E879F9>❤", "<txt>Glück gehabt!", "<#F97316>Na warte!"};
+
+    public void emote(Player p, int i) {
+        GamePlayer gp = player(p);
+        if (gp == null || i < 0 || i >= EMOTES.length) return;
+        if (gp.emoteCooldown > ticks) {
+            Msg.bar(p, "<mut>Kurz warten …");
+            return;
+        }
+        gp.emoteCooldown = ticks + 80;
+        Location at = gp.location();
+        if (at == null) return;
+        var d = at.getWorld().spawn(at.clone().add(0, 3.3, 0), org.bukkit.entity.TextDisplay.class, t -> {
+            t.text(Msg.mm(EMOTES[i]));
+            t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+            t.setBackgroundColor(org.bukkit.Color.fromARGB(120, 0, 0, 0));
+            t.setPersistent(false);
+            t.addScoreboardTag(de.crafterteam.marioparty.board.Board.TAG);
+            t.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.AxisAngle4f(),
+                    new org.joml.Vector3f(1.8f), new org.joml.AxisAngle4f()));
+        });
+        Bukkit.getScheduler().runTaskLater(plugin, d::remove, 60L);
+        for (Player o : audience()) o.playSound(at, Sound.ENTITY_ITEM_PICKUP, 0.5f, 1.6f);
+    }
+
     public boolean leadingIsRace() {
         return Race.enabledFor(plugin, leadingBoard());
     }
@@ -693,6 +822,7 @@ public final class Game {
 
     private void startGame() {
         state = GameState.BUILDING;
+        setupPartners();
         votedPool = new ArrayList<>(topMinigames());
         if (!votedPool.isEmpty()) {
             StringBuilder sb = new StringBuilder("<acc>Gewählte Minigames: ");
@@ -934,7 +1064,7 @@ public final class Game {
         boolean finale = round == rounds && c.getBoolean("boss-finale.enabled", true) && !list.isEmpty()
                 && !c.getStringList("disabled-minigames").contains("boss");
         double r = random.nextDouble();
-        boolean team = !finale && list.size() == 4 && r < c.getDouble("team-chance", 0.3);
+        boolean team = !finale && list.size() == 4 && r < (partners() ? c.getDouble("partner-mode.team-chance", 0.6) : c.getDouble("team-chance", 0.3));
         boolean ovt = !finale && !team && list.size() == 4 && r < c.getDouble("team-chance", 0.3) + c.getDouble("one-vs-three-chance", 0.2);
         MinigameType type = finale ? MinigameType.BOSS : ovt ? MinigameType.pickOneVsThree(plugin, recent, random)
                 : MinigameType.pickPreferred(plugin, list.size(), team, recent, random, votedPool,
@@ -962,6 +1092,18 @@ public final class Game {
             for (int i = rank.size() - 1; i >= 0 && soloId == null; i--) if (!rank.get(i).bot) soloId = rank.get(i).id;
             if (random.nextBoolean()) soloId = list.get(random.nextInt(list.size())).getUniqueId();
             minigame.oneVsThree(soloId);
+        }
+        if (partners() && team && !oneVsThree) {
+            Map<UUID, Integer> teams = new HashMap<>();
+            int t = 0;
+            for (Player p : list) {
+                GamePlayer gp = player(p);
+                if (gp == null || teams.containsKey(gp.id)) continue;
+                teams.put(gp.id, t);
+                if (gp.partner != null) teams.put(gp.partner, t);
+                t = 1 - t;
+            }
+            minigame.fixedTeams(teams);
         }
         MinigameRunner run = minigame;
         roulette(type, () -> {
@@ -1019,6 +1161,13 @@ public final class Game {
         minigame = null;
         if (state == GameState.ENDING) return;
         state = GameState.BOARD;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (List<UUID> group : humanPlacements)
+                for (UUID u : group) {
+                    Player p = Bukkit.getPlayer(u);
+                    if (p != null && player(p) != null) plugin.ratings().ask(p, type);
+                }
+        }, 60L);
         // Bots ohne echte Teilnahme zufällig einsortieren
         List<List<UUID>> placements = new ArrayList<>(humanPlacements);
         for (GamePlayer gp : players.values())
@@ -1230,6 +1379,7 @@ public final class Game {
             }
             report.send();
         }
+        plugin.integrations().gameFinished(this, rank);
     }
 
     private void rewards(List<GamePlayer> rank) {

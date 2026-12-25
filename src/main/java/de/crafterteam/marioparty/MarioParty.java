@@ -49,6 +49,10 @@ public final class MarioParty extends JavaPlugin {
     private Updater updater;
     private Music music;
     private Seasons seasons;
+    private de.crafterteam.marioparty.minigame.Ratings ratings;
+    private de.crafterteam.marioparty.board.MapPreview mapPreview;
+    private de.crafterteam.marioparty.bridge.Integrations integrations;
+    private de.crafterteam.marioparty.web.StatsWeb web;
 
     public static MarioParty get() {
         return instance;
@@ -78,6 +82,11 @@ public final class MarioParty extends JavaPlugin {
         ranks = new Ranks(this);
         tab = new TabList(this);
         updater = new Updater(this, getFile());
+        ratings = new de.crafterteam.marioparty.minigame.Ratings(this);
+        mapPreview = new de.crafterteam.marioparty.board.MapPreview(this);
+        integrations = new de.crafterteam.marioparty.bridge.Integrations(this);
+        web = new de.crafterteam.marioparty.web.StatsWeb(this);
+        web.start();
         music = new Music(this);
         music.start();
         seasons = new Seasons(this);
@@ -116,10 +125,28 @@ public final class MarioParty extends JavaPlugin {
         if (builder != null) builder.flush();
         if (profiles != null) profiles.shutdown();
         if (pack != null) pack.stop();
+        if (web != null) web.stop();
+        if (ratings != null) ratings.save();
     }
 
     public Music music() {
         return music;
+    }
+
+    public de.crafterteam.marioparty.board.MapPreview mapPreview() {
+        return mapPreview;
+    }
+
+    public de.crafterteam.marioparty.bridge.Integrations integrations() {
+        return integrations;
+    }
+
+    public de.crafterteam.marioparty.web.StatsWeb web() {
+        return web;
+    }
+
+    public de.crafterteam.marioparty.minigame.Ratings ratings() {
+        return ratings;
     }
 
     public Seasons seasons() {

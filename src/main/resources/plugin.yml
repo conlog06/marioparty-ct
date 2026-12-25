@@ -4,7 +4,7 @@ main: de.crafterteam.marioparty.MarioParty
 api-version: '26.3'
 author: Constantin
 description: Minecraft Party für das CrafterTeam-Netzwerk – Brettspiel mit Würfeln, Sternen, Shop und Minigames.
-softdepend: [LobbySystem, LuckPerms, PlaceholderAPI]
+softdepend: [LobbySystem, LuckPerms, PlaceholderAPI, Turnier]
 libraries:
   - com.mysql:mysql-connector-j:9.1.0
 commands:

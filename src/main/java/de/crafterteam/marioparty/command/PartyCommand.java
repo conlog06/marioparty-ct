@@ -99,6 +99,9 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.games().switchTo(p, g);
             }
+            case "rate" -> {
+                if (s instanceof Player p && args.length > 1) plugin.ratings().rate(p, args[1].equalsIgnoreCase("up"));
+            }
             case "saison", "season" -> {
                 String season = de.crafterteam.marioparty.profile.Seasons.current();
                 plugin.profiles().top("season", 10, list -> {

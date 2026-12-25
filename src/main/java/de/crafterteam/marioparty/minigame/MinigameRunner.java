@@ -133,6 +133,12 @@ public final class MinigameRunner {
         for (UUID u : players) teamOf.put(u, u.equals(soloId) ? 0 : 1);
     }
 
+    /** Partner-Modus: feste Teams vorgeben (Spieler → Team 0/1) */
+    public void fixedTeams(Map<UUID, Integer> teams) {
+        teamOf.clear();
+        for (UUID u : players) teamOf.put(u, teams.getOrDefault(u, 0));
+    }
+
     /** Der Einzelkämpfer im 1-gegen-3 (sonst null) */
     public UUID solo() {
         return solo;
@@ -148,6 +154,11 @@ public final class MinigameRunner {
     }
 
     /** Gleiches Team (im 2-gegen-2) */
+    /** Team-Nummer (0/1) oder -1 ohne Teams */
+    public int team(Player p) {
+        return teamOf.getOrDefault(p.getUniqueId(), -1);
+    }
+
     public boolean sameTeam(Player a, Player b) {
         Integer ta = teamOf.get(a.getUniqueId()), tb = teamOf.get(b.getUniqueId());
         return ta != null && ta.equals(tb);

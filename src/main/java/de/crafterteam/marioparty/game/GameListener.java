@@ -130,6 +130,7 @@ public final class GameListener implements Listener {
             case "figure" -> g.menus().figure(p);
             case "mgvote" -> g.menus().minigameVote(p, 0);
             case "rules" -> g.menus().rules(p);
+            case "emote" -> g.menus().emotes(p);
             case "vote_board" -> g.menus().boardVote(p);
             case "vote_rounds" -> g.menus().roundsVote(p);
             case "info" -> g.menus().info(p);
@@ -249,6 +250,10 @@ public final class GameListener implements Listener {
                 e.setTo(back);
             }
             return;
+        }
+        if (p.getGameMode() == GameMode.SPECTATOR && (from.getX() != to.getX() || from.getZ() != to.getZ())) {
+            Game ag = games().of(p);
+            if (ag != null && ag.wakeAfk(p)) return;
         }
         if (!partyWorld(p.getWorld()) || p.getGameMode() == GameMode.SPECTATOR || admin(p)) return;
         Game g = games().of(p);
