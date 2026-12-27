@@ -114,6 +114,9 @@ public final class Placeholders extends PlaceholderExpansion {
             case "board_stars" -> gp == null ? "0" : String.valueOf(gp.stars);
             case "place" -> gp == null ? "-" : String.valueOf(g.ranking().indexOf(gp) + 1);
             case "players" -> String.valueOf(g.humans());
+            case "fields" -> String.valueOf(g.race() ? g.raceLength() : 0);
+            case "remaining" -> gp == null || !g.race() ? "-" : String.valueOf(g.remaining(gp));
+            case "bonus_dice" -> gp == null ? "0" : String.valueOf(gp.bonusDice.size());
             default -> null;
         };
     }

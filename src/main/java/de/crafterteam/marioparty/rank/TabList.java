@@ -93,7 +93,8 @@ public final class TabList implements Listener {
         if (ingame(g) && gp != null) {
             marker = Msg.mm(gp.color.tag() + "■ ");
             if (plugin.getConfig().getBoolean("tablist.show-stats-ingame", true))
-                stats = Msg.mm(" <star>★" + gp.stars + " <coin>●" + gp.coins);
+                stats = Msg.mm(g.race() ? (gp.finishPlace > 0 ? " <acc>🏁" : " <txt>⚑" + g.remaining(gp))
+                        : " <star>★" + gp.stars + " <coin>●" + gp.coins);
             int place = ranking.indexOf(gp);
             group = 9000 - Math.max(0, place) * 10;
         } else if (gp != null) {
@@ -156,7 +157,9 @@ public final class TabList implements Listener {
         GamePlayer gp = g == null ? null : g.player(p);
         String situation = !ingame(g) ? "waiting" : gp == null ? "spectator" : "ingame";
         String header = plugin.getConfig().getString("tablist.header", "\n<logo>\n<dark_gray>CrafterTeam-Netzwerk\n");
-        String footer = plugin.getConfig().getString("tablist.footer-" + situation, "");
+        boolean race = g == null ? plugin.games().get(0).leadingIsRace() : ingame(g) ? g.race() : g.leadingIsRace();
+        String footer = race ? plugin.getConfig().getString("tablist.footer-" + situation + "-race", RACE_FOOTER.get(situation))
+                : plugin.getConfig().getString("tablist.footer-" + situation, "");
         Map<String, String> ph = placeholders(p, g == null ? plugin.games().get(0) : g, gp, online, ranking);
         header = apply(header, ph);
         footer = apply(footer, ph);
@@ -166,8 +169,17 @@ public final class TabList implements Listener {
         p.sendPlayerListHeaderAndFooter(Msg.mm(header), Msg.mm(footer));
     }
 
+    /** Wettrennen: Felder statt Runden/Sterne in der Tabliste */
+    private static final Map<String, String> RACE_FOOTER = Map.of(
+            "waiting", "\n<gray>Spieler <white>{players}/{max_players}<dark_gray> · <gray>Map <white>{board}<dark_gray> · <gray>Felder <white>{fields}\n<gray>Rang {rank}<dark_gray> · <gray>Siege <gold>{wins}<dark_gray> · <gray>Ping <white>{ping} ms\n",
+            "ingame", "\n<gray>Ziel nach <white>{fields} Feldern<dark_gray> · <gray>Map <white>{board}<dark_gray> · <gray>Am Zug: {turn}\n<gray>Du: {figure}<dark_gray> · <gray>Platz <white>{place}<dark_gray> · <gray>noch <white>{remaining} Felder<dark_gray> · <gray>Zusatzwürfel <white>{dice}\n",
+            "spectator", "\n<gray>Du schaust zu<dark_gray> · <gray>Map <white>{board}<dark_gray> · <gray>Ziel nach <white>{fields} Feldern\n<gray>Rang {rank}<dark_gray> · <gray>Ping <white>{ping} ms\n");
+
     private Map<String, String> placeholders(Player p, Game g, GamePlayer gp, int online, List<GamePlayer> ranking) {
         Map<String, String> m = new HashMap<>();
+        m.put("fields", g.race() ? String.valueOf(g.raceLength()) : g.leadingFields());
+        m.put("remaining", gp == null || !g.race() ? "–" : gp.finishPlace > 0 ? "0" : String.valueOf(g.remaining(gp)));
+        m.put("dice", gp == null ? "0" : String.valueOf(gp.bonusDice.size()));
         m.put("online", String.valueOf(online));
         m.put("max", String.valueOf(Bukkit.getMaxPlayers()));
         m.put("server", Msg.esc(plugin.network().serverName()));

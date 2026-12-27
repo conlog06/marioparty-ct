@@ -76,6 +76,11 @@ public final class Game {
         return race != null;
     }
 
+    /** Wettrennen: Felder vom Start bis zum Ziel (0 ohne Wettrennen) */
+    public int raceLength() {
+        return race == null ? 0 : race.length();
+    }
+
     Race raceInfo() {
         return race;
     }
