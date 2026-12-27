@@ -215,21 +215,46 @@ public final class Board {
     /** Kürzeste Schrittzahl von from nach to (Breitensuche) */
     public int distance(int from, int to) {
         if (from == to) return 0;
+        if (to < 0 || to >= fields.size() || from < 0 || from >= fields.size()) return Integer.MAX_VALUE;
+        int d = distancesTo(to)[from];
+        return d < 0 ? Integer.MAX_VALUE : d;
+    }
+
+    // Performance: Abstände zu einem Ziel werden einmal per Rückwärts-Suche berechnet und gemerkt
+    private final Map<Integer, int[]> distCache = new HashMap<>();
+    private int[][] reverse;
+    private int cacheSize = -1;
+
+    private int[] distancesTo(int to) {
+        if (cacheSize != fields.size()) {
+            distCache.clear();
+            reverse = null;
+            cacheSize = fields.size();
+        }
+        int[] cached = distCache.get(to);
+        if (cached != null) return cached;
+        if (reverse == null) {
+            List<List<Integer>> rev = new ArrayList<>();
+            for (int i = 0; i < fields.size(); i++) rev.add(new ArrayList<>());
+            for (Field f : fields) for (int n : f.next) if (n >= 0 && n < fields.size()) rev.get(n).add(f.index);
+            reverse = new int[fields.size()][];
+            for (int i = 0; i < fields.size(); i++) reverse[i] = rev.get(i).stream().mapToInt(Integer::intValue).toArray();
+        }
         int[] dist = new int[fields.size()];
         Arrays.fill(dist, -1);
         ArrayDeque<Integer> q = new ArrayDeque<>();
-        dist[from] = 0;
-        q.add(from);
+        dist[to] = 0;
+        q.add(to);
         while (!q.isEmpty()) {
             int c = q.poll();
-            for (int n : fields.get(c).next) {
-                if (dist[n] >= 0) continue;
-                dist[n] = dist[c] + 1;
-                if (n == to) return dist[n];
-                q.add(n);
+            for (int p : reverse[c]) {
+                if (dist[p] >= 0) continue;
+                dist[p] = dist[c] + 1;
+                q.add(p);
             }
         }
-        return Integer.MAX_VALUE;
+        distCache.put(to, dist);
+        return dist;
     }
 
     private World world() {
