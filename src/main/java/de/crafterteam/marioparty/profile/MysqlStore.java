@@ -24,7 +24,7 @@ public final class MysqlStore implements ProfileStore {
 
     public MysqlStore(String host, int port, String database, String user, String password, String properties) throws Exception {
         String props = properties == null || properties.isBlank() ? "useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8" : properties;
-        this.url = "jdbc:mysql://" + host + ":" + port + "/" + database + "?" + props;
+        this.url = "jdbc:mysql://" + host + ":" + port + "/" + database + "?" + props + (props.contains("connectTimeout") ? "" : "&connectTimeout=5000");
         this.user = user;
         this.password = password;
         try (Statement st = conn().createStatement()) {
@@ -42,7 +42,13 @@ public final class MysqlStore implements ProfileStore {
     }
 
     private synchronized Connection conn() throws Exception {
-        if (connection == null || !connection.isValid(2)) connection = DriverManager.getConnection(url, user, password);
+        if (connection == null || connection.isClosed() || !connection.isValid(2)) {
+            if (connection != null) try {
+                connection.close();   // kaputte Verbindung freigeben, sonst sammeln sie sich an
+            } catch (Exception ignored) {
+            }
+            connection = DriverManager.getConnection(url, user, password);
+        }
         return connection;
     }
 

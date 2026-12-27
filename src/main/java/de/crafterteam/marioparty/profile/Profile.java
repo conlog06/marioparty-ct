@@ -11,6 +11,10 @@ import java.util.Set;
 public final class Profile {
 
     public String name = "";
+    /** Laden fehlgeschlagen: nur Standardwerte – darf nie gespeichert werden (sonst wäre das echte Profil weg) */
+    public transient volatile boolean incomplete;
+    /** Spieler ist weg, Profil wird nach dem Speichern aus dem Speicher entfernt */
+    public transient volatile boolean leaving;
     public long xp, wallet;
     public int wins, games, stars, minigameWins, duelsWon, starsBought, events, steps, shortcuts, dragons, maxCoins;
     public Set<String> achievements = new HashSet<>();

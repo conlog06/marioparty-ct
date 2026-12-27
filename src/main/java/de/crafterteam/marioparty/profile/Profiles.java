@@ -39,6 +39,8 @@ public final class Profiles {
         this.plugin = plugin;
     }
 
+    private static final com.google.gson.Gson GSON = new com.google.gson.Gson();
+
     public void start() {
         ConfigurationSection m = plugin.getConfig().getConfigurationSection("mysql");
         // 1) Datenbank des LobbySystems mitbenutzen (plugins/LobbySystem/config.json → "mysql")
@@ -92,7 +94,8 @@ public final class Profiles {
     /** Im Login-Thread: Profil vorladen */
     public void preload(UUID id, String name) {
         Profile cached = cache.get(id);
-        if (cached != null) {
+        if (cached != null && !cached.incomplete) {
+            cached.leaving = false;
             cached.name = name;
             return;
         }
@@ -112,7 +115,9 @@ public final class Profiles {
         try {
             p = store.load(id);
         } catch (Exception e) {
+            plugin.getLogger().warning("Profil " + id + " nicht ladbar: " + e.getMessage());
             p = new Profile();
+            p.incomplete = true;
         }
         cache.put(id, p);
         return p;
@@ -120,10 +125,12 @@ public final class Profiles {
 
     public void save(UUID id) {
         Profile p = cache.get(id);
-        if (p == null) return;
+        if (p == null || p.incomplete) return;
+        // Kopie: das Spiel ändert das Profil weiter, während im Hintergrund geschrieben wird
+        Profile copy = GSON.fromJson(GSON.toJson(p), Profile.class);
         io.execute(() -> {
             try {
-                store.save(id, p);
+                store.save(id, copy);
             } catch (Exception e) {
                 plugin.getLogger().warning("Profil speichern fehlgeschlagen: " + e.getMessage());
             }
@@ -131,8 +138,14 @@ public final class Profiles {
     }
 
     public void unload(UUID id) {
+        Profile p = cache.get(id);
+        if (p == null) return;
+        p.leaving = true;
         save(id);
-        io.execute(() -> cache.remove(id));
+        // nur entfernen, wenn er nicht inzwischen wieder da ist
+        io.execute(() -> {
+            if (p.leaving) cache.remove(id, p);
+        });
     }
 
     public void top(String key, int limit, Consumer<List<Map.Entry<String, Long>>> done) {
@@ -150,6 +163,7 @@ public final class Profiles {
 
     public void shutdown() {
         for (Map.Entry<UUID, Profile> e : cache.entrySet()) {
+            if (e.getValue().incomplete) continue;
             try {
                 store.save(e.getKey(), e.getValue());
             } catch (Exception ignored) {
@@ -193,7 +207,7 @@ public final class Profiles {
     /** Profil ändern – auch wenn der Spieler offline ist (dann im Hintergrund laden, ändern, speichern) */
     public void update(UUID id, Consumer<Profile> change) {
         Profile cached = cache.get(id);
-        if (cached != null) {
+        if (cached != null && !cached.incomplete) {
             change.accept(cached);
             save(id);
             return;

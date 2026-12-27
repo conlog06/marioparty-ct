@@ -96,7 +96,7 @@ public final class Integrations {
         JsonArray embeds = new JsonArray();
         embeds.add(embed);
         body.add("embeds", embeds);
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json")
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(15)).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
         http.sendAsync(req, HttpResponse.BodyHandlers.discarding()).exceptionally(e -> {
             plugin.getLogger().warning("Discord-Webhook fehlgeschlagen: " + e.getMessage());
